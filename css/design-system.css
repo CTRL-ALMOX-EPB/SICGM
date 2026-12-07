@@ -55,11 +55,6 @@
 /* ============================================
    RESET E BASE
    ============================================ */
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
 
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -766,11 +761,6 @@ tbody tr:last-child td {
     font-family: inherit;
 }
 
-.btn-navegacao.visivel {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0);
-}
 
 .btn-navegacao:hover {
     transform: scale(1.08);
@@ -875,7 +865,6 @@ tbody tr:last-child td {
     border: 1px solid #93c5fd;
 }
 
-.text-center { text-align: center; }
 
 /* ============================================
    RESPONSIVIDADE COMUM

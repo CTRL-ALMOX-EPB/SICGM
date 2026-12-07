@@ -75,20 +75,6 @@
             
         </div>
         
-        <!-- Rodapé com link de voltar -->
-        <div style="text-align: center; margin-top: 1rem;">
-            <button onclick="redirecionarParaHome()" style="
-                background: transparent;
-                color: #4299E1;
-                border: none;
-                cursor: pointer;
-                font-weight: 500;
-                font-size: 14px;
-                text-decoration: underline;
-            ">
-                ← Voltar para Home
-            </button>
-        </div>
     </div>
 
     <!-- Pop-up para descrição completa -->
@@ -110,7 +96,6 @@
     <script src="../js/auth-helper.js"></script>  
     <script src="../js/script.js"></script>
     <script src="../js/auth-global.js"></script>  
-    <Script src="../js/login.js"></script>         
     <script src="../js/contagem-dmpc.js"></script>
     <script src="../js/chamados.js" defer></script>
     <script src="../js/iframe-nav.js"></script>
@@ -119,54 +104,8 @@
     <!-- 🔥 FUNÇÕES DE NAVEGAÇÃO CORRIGIDAS          -->
     <!-- ============================================ -->
     <script>
-        /**
-         * 🔥 FUNÇÃO PARA VOLTAR PARA HOME CORRIGIDA
-         * Usa authService em vez da função antiga verificarSessao()
-         * E sobe um nível (../) porque estamos em contagem-dmpc/
-         */
-        function redirecionarParaHome() {
-            console.log('🏠 Redirecionando para home...');
-            
-            try {
-                // 🔥 USAR authService EM VEZ DA SESSÃO ANTIGA
-                let perfil = 'GESTAO';
-                
-                if (typeof authService !== 'undefined' && authService) {
-                    const user = authService.getUserData();
-                    if (user && user.perfil) {
-                        perfil = user.perfil;
-                    }
-                }
-                
-                console.log(`📝 Perfil detectado: ${perfil}`);
-                
-                const homeMap = {
-                    'OPERACIONAL': '../home-operacional.html',
-                    'GESTAO': '../home-gestao.html',
-                    'VISUALIZACAO': '../home-visualizacao.html'
-                };
-                
-                const homePage = homeMap[perfil] || '../home-gestao.html';
-                
-                console.log(`🔀 Navegando para: ${homePage}`);
-                window.location.href = homePage;
-                
-            } catch (error) {
-                console.error('❌ Erro ao redirecionar:', error);
-                window.location.href = '../home-gestao.html';
-            }
-        }
 
-        /**
-         * 🔥 FUNÇÕES DE NAVEGAÇÃO DA PÁGINA
-         */
-        function irParaTopo() {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
 
-        function irParaFim() {
-            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-        }
 
         function controlarBotoesNavegacao() {
             const btnTopo = document.getElementById('btnTopo');

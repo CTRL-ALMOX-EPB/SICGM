@@ -1,266 +1,126 @@
 // ============================================
-// SCRIPT COMPARTILHADO - FUNÇÕES GLOBAIS
+// SCRIPT.JS - FUNÇÕES COMPARTILHADAS ENTRE AS TELAS
+// Carregado antes dos scripts de cada módulo: uma função definida
+// num módulo com o mesmo nome substitui a daqui naquela tela.
+// Ir para a home / login: ver CONFIG.goHome() e CONFIG.irParaLogin() em config.js
 // ============================================
 
-// ============================================
-// MAPEAMENTO DE PERFIS PARA PÁGINAS HOME
-// ============================================
+function irParaTopo() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-const HOME_PAGES = {
-    'OPERACIONAL': 'home-operacional.html',
-    'GESTAO': 'home-gestao.html',
-    'VISUALIZACAO': 'home-visualizacao.html'
-};
+function irParaFim() {
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
 
-// ============================================
-// FUNÇÕES DE NAVEGAÇÃO UNIVERSAL
-// ============================================
-
-/**
- * Navega para uma página usando o caminho correto
- * @param {string} page - Nome da página (ex: 'gestao/index.html')
- * @param {Object} params - Parâmetros da URL (opcional)
- */
-function navigateTo(page, params = null) {
-    // Remove qualquer "../" do início
-    let cleanPath = page.replace(/^(\.\.\/)+/g, '');
-    
-    // Garante que o caminho comece com / (absoluto a partir da raiz)
-    if (!cleanPath.startsWith('/')) {
-        cleanPath = '/' + cleanPath;
+function mostrarToast(mensagem, tipo) {
+    const toastExistente = document.querySelector('.toast-notificacao');
+    if (toastExistente) {
+        toastExistente.remove();
     }
-    
-    // Remove a barra inicial para montar a URL final (sem duplicar)
-    let url = cleanPath.substring(1);
-    
-    // Adiciona parâmetros
-    if (params) {
-        const queryString = new URLSearchParams(params).toString();
-        url += url.includes('?') ? `&${queryString}` : `?${queryString}`;
-    }
-    
-    console.log(`🔀 Navegando para: ${url}`);
-    window.location.href = url;
-}
 
-/**
- * Volta para a página home baseado no perfil do usuário
- * 🔥 USA O authService EM VEZ DA SESSÃO ANTIGA
- */
-function goHome() {
-    // Tenta obter o perfil do authService
-    let perfil = 'GESTAO';
-    try {
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) {
-                perfil = user.perfil;
-            }
-        }
-    } catch (e) {
-        console.warn('⚠️ Erro ao ler perfil:', e);
-    }
-    
-    const homePage = HOME_PAGES[perfil.toUpperCase()] || 'home-gestao.html';
-    
-    console.log(`🏠 Voltando para home: ${homePage} (Perfil: ${perfil})`);
-    navigateTo(homePage);
-}
+    const toast = document.createElement('div');
+    toast.className = `toast-notificacao toast-${tipo}`;
+    toast.innerHTML = mensagem;
 
-// ============================================
-// OUTRAS FUNÇÕES ÚTEIS
-// ============================================
+    Object.assign(toast.style, {
+        position: 'fixed',
+        top: '20px',
+        right: '20px',
+        padding: '15px 25px',
+        borderRadius: '8px',
+        fontSize: '14px',
+        fontWeight: '500',
+        zIndex: '9999',
+        maxWidth: '400px',
+        boxShadow: '0 10px 30px rgba(0, 0, 0, 0.2)',
+        transform: 'translateX(120%)',
+        transition: 'transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        border: '1px solid rgba(255,255,255,0.2)',
+        backdropFilter: 'blur(10px)'
+    });
 
-/**
- * Redireciona para a home baseado no perfil atual
- * 🔥 USA O authService
- */
-function redirecionarParaHome() {
-    // 🔥 CORRIGIDO: USA authService EM VEZ DE verificarSessao()
-    let perfil = 'GESTAO';
-    try {
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) {
-                perfil = user.perfil;
-            }
-        }
-    } catch (e) {
-        console.warn('⚠️ Erro ao obter perfil:', e);
-    }
-    
-    const homePage = HOME_PAGES[perfil.toUpperCase()] || 'home-gestao.html';
-    console.log(`🏠 Redirecionando para home: ${homePage} (Perfil: ${perfil})`);
-    navigateTo(homePage);
-}
-
-/**
- * Obtém o perfil do usuário logado
- * 🔥 USA O authService
- */
-function getPerfilAtual() {
-    try {
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            return user ? user.perfil : null;
-        }
-    } catch (e) {
-        console.warn('⚠️ Erro ao obter perfil:', e);
-    }
-    return null;
-}
-
-/**
- * Obtém a página home baseada no perfil
- */
-function getHomePageAtual() {
-    const perfil = getPerfilAtual();
-    if (!perfil) return 'login.html';
-    return HOME_PAGES[perfil.toUpperCase()] || 'login.html';
-}
-
-/**
- * Obtém a página home para um perfil específico
- */
-function getPaginaHomePorPerfil(perfil) {
-    const perfilNormalizado = perfil.toUpperCase().trim();
-    return HOME_PAGES[perfilNormalizado] || 'login.html';
-}
-
-/**
- * Cria botão "Voltar ao Início" estilizado
- */
-function criarBotaoVoltarHome(estilo = 'padrao') {
-    const botao = document.createElement('button');
-    botao.innerHTML = '🏠 Voltar ao Início';
-    botao.onclick = goHome;
-    botao.className = 'btn-voltar-home';
-    
-    const estilos = {
-        'padrao': {
-            background: '#4299E1',
-            color: 'white',
-            border: 'none',
-            padding: '10px 25px',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '14px',
-            transition: 'all 0.3s ease',
-            margin: '10px 0'
+    const cores = {
+        sucesso: {
+            background: 'linear-gradient(135deg, #48bb78, #38a169)',
+            color: '#ffffff',
+            borderColor: '#48bb78'
         },
-        'pequeno': {
-            background: '#4299E1',
-            color: 'white',
-            border: 'none',
-            padding: '6px 15px',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontWeight: '500',
-            fontSize: '12px',
-            transition: 'all 0.3s ease',
-            margin: '5px 0'
+        erro: {
+            background: 'linear-gradient(135deg, #fc8181, #e53e3e)',
+            color: '#ffffff',
+            borderColor: '#fc8181'
         },
-        'outline': {
-            background: 'transparent',
-            color: '#4299E1',
-            border: '2px solid #4299E1',
-            padding: '8px 20px',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '14px',
-            transition: 'all 0.3s ease',
-            margin: '10px 0'
+        info: {
+            background: 'linear-gradient(135deg, #63b3ed, #4299e1)',
+            color: '#ffffff',
+            borderColor: '#63b3ed'
+        },
+        aviso: {
+            background: 'linear-gradient(135deg, #f6ad55, #ed8936)',
+            color: '#ffffff',
+            borderColor: '#f6ad55'
         }
     };
-    
-    const estiloEscolhido = estilos[estilo] || estilos.padrao;
-    Object.assign(botao.style, estiloEscolhido);
-    
-    botao.onmouseover = function() {
-        if (estilo === 'outline') {
-            this.style.background = '#4299E1';
-            this.style.color = 'white';
-        } else {
-            this.style.background = '#3182CE';
-            this.style.transform = 'translateY(-2px)';
-            this.style.boxShadow = '0 4px 12px rgba(66, 153, 225, 0.3)';
-        }
-    };
-    
-    botao.onmouseout = function() {
-        if (estilo === 'outline') {
-            this.style.background = 'transparent';
-            this.style.color = '#4299E1';
-        } else {
-            this.style.background = estiloEscolhido.background;
-            this.style.transform = 'translateY(0)';
-            this.style.boxShadow = 'none';
-        }
-    };
-    
-    return botao;
+
+    const cor = cores[tipo] || cores.info;
+    toast.style.background = cor.background;
+    toast.style.color = cor.color;
+    toast.style.borderColor = cor.borderColor;
+
+    document.body.appendChild(toast);
+
+    toast.offsetHeight;
+    toast.style.transform = 'translateX(0)';
+
+    setTimeout(() => {
+        toast.style.transform = 'translateX(120%)';
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.remove();
+            }
+        }, 400);
+    }, 4000);
+
+    toast.addEventListener('click', () => {
+        toast.style.transform = 'translateX(120%)';
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.remove();
+            }
+        }, 400);
+    });
 }
 
-/**
- * Verifica acesso baseado no perfil
- * 🔥 USA O authService
- */
-function verificarAcesso(perfilRequerido) {
+function getDataBrasil() {
+    const agora = new Date();
+    const offsetBrasil = -3;
+    const horaUTC = agora.getTime() + (agora.getTimezoneOffset() * 60000);
+    const dataBrasil = new Date(horaUTC + (offsetBrasil * 3600000));
+    return dataBrasil.toISOString().split('T')[0];
+}
+
+function formatarDataHora(dataString) {
+    if (!dataString) return '-';
     try {
-        if (typeof authService === 'undefined' || !authService) {
-            console.log('🔒 authService não disponível');
-            navigateTo('login.html');
-            return null;
-        }
-        
-        if (!authService.isLoggedIn()) {
-            console.log('🔒 Usuário não logado');
-            navigateTo('login.html');
-            return null;
-        }
-        
-        const user = authService.getUserData();
-        if (!user) {
-            console.log('🔒 Dados do usuário não encontrados');
-            navigateTo('login.html');
-            return null;
-        }
-        
-        if (perfilRequerido && user.perfil !== perfilRequerido) {
-            console.log(`🔒 Perfil ${user.perfil} não autorizado (requer ${perfilRequerido})`);
-            navigateTo('login.html');
-            return null;
-        }
-        
-        return user;
-    } catch (e) {
-        console.error('❌ Erro ao verificar acesso:', e);
-        navigateTo('login.html');
-        return null;
+        const data = new Date(dataString);
+        return data.toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch {
+        return dataString;
     }
 }
 
-// ============================================
-// FUNÇÕES GLOBAIS EXPORTADAS
-// ============================================
-
-// 🔥 EXPORTA APENAS FUNÇÕES QUE NÃO CONFLITAM COM auth-service
-window.navigateTo = navigateTo;
-window.goHome = goHome;
-window.redirecionarParaHome = redirecionarParaHome;
-window.getPerfilAtual = getPerfilAtual;
-window.getHomePageAtual = getHomePageAtual;
-window.criarBotaoVoltarHome = criarBotaoVoltarHome;
-window.getPaginaHomePorPerfil = getPaginaHomePorPerfil;
-window.verificarAcesso = verificarAcesso;
-
-// ⚠️ REMOVIDAS: verificarSessao, criarSessao, logout (usar authService)
-
-console.log('📦 script.js carregado com sucesso! (sem conflitos de sessão)');
-
-// ============================================
-// INICIALIZAÇÃO - REMOVIDA PARA EVITAR CONFLITO
-// ============================================
-// 🔥 A verificação de sessão agora é feita APENAS pelo auth-global.js
+function formatarData(dataString) {
+    if (!dataString) return '';
+    const data = new Date(dataString + 'T00:00:00');
+    return data.toLocaleDateString('pt-BR');
+}

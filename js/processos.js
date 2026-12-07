@@ -1,8 +1,4 @@
 // ============================================
-// PROCESSOS - PASSO A PASSO SIMPLIFICADO
-// ============================================
-
-// ============================================
 // CONFIGURAÇÃO
 // ============================================
 
@@ -46,44 +42,6 @@ const DADOS_FALLBACK = {
         }
     ]
 };
-
-// ============================================
-// FUNÇÃO DE VOLTAR PARA HOME - CORRIGIDA
-// ============================================
-
-function redirecionarParaHome() {
-    console.log('🏠 Redirecionando para home...');
-
-    try {
-        // 🔥 USAR authService EM VEZ DA SESSÃO ANTIGA
-        let perfil = 'GESTAO';
-
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) {
-                perfil = user.perfil;
-            }
-        }
-
-        console.log(`📝 Perfil detectado: ${perfil}`);
-
-        const homeMap = {
-            'OPERACIONAL': 'home-operacional.html',
-            'GESTAO': 'home-gestao.html',
-            'VISUALIZACAO': 'home-visualizacao.html'
-        };
-
-        const homePage = homeMap[perfil] || 'home-gestao.html';
-        const url = `../${homePage}`;
-
-        console.log(`🔀 Navegando para: ${url}`);
-        window.location.href = url;
-
-    } catch (error) {
-        console.error('❌ Erro ao redirecionar:', error);
-        window.location.href = '../home-gestao.html';
-    }
-}
 
 // ============================================
 // CARREGAMENTO DE DADOS
@@ -257,7 +215,6 @@ function renderizarProcessos(depto, processos) {
                 📚 Workflow dos Processos
                 <span class="depto-badge">${depto}</span>
             </h1>
-            <button class="btn-voltar" onclick="redirecionarParaHome()">← Voltar</button>
         </div>
         <div class="processos-list">
     `;
@@ -386,7 +343,6 @@ function irParaEtapa(index, novaEtapa) {
 // EXPORTA FUNÇÕES
 // ============================================
 
-window.redirecionarParaHome = redirecionarParaHome;
 window.toggleProcesso = toggleProcesso;
 window.irParaEtapa = irParaEtapa;
 window.carregarProcessos = carregarProcessos;
@@ -404,7 +360,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // ============================================
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return;
     }
 
@@ -434,7 +390,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Se ainda não tem usuário → login
     if (!user) {
         console.error('❌ Usuário não autenticado');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return;
     }
 

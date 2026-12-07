@@ -128,9 +128,53 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('message', tratarMensagemIframe);
 });
 
+// Home e login (só os da raiz do site) nunca abrem dentro de uma aba; contagem-diaria/index.html etc. abrem normal
+function ehPaginaRaiz(url) {
+    try {
+        const u = new URL(url, window.location.href);
+        const raiz = new URL('.', window.location.href).pathname;
+        const resto = u.pathname.startsWith(raiz) ? u.pathname.slice(raiz.length) : null;
+        return resto === '' || /^(index|login|home[\w-]*)\.html?$/i.test(resto || '-');
+    } catch (_) { return false; }
+}
+
+// Aba cujo iframe contém a janela que mandou a mensagem (direta ou aninhada)
+function abaDaOrigem(origem) {
+    for (let w = origem; w && w !== window; w = w.parent) {
+        const aba = abasAbertas.find(a => a.iframeEl && a.iframeEl.contentWindow === w);
+        if (aba) return aba;
+        if (w === w.parent) break;
+    }
+    return null;
+}
+
 function tratarMensagemIframe(event) {
+    if (event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'PRECISA_LOGIN') { window.location.href = 'login.html'; return; }
+
+    if (data.type === 'SICGM_FECHAR_ABA') {
+        const aba = abaDaOrigem(event.source);
+        if (aba) fecharAba(aba.id);
+        return;
+    }
+
+    if (data.type === 'NAVEGAR_NA_ABA' && data.payload && data.payload.url) {
+        const aba = abaDaOrigem(event.source);
+        if (!aba) return;
+        let destino;
+        try { destino = new URL(data.payload.url, event.source.location.href); } catch (_) { return; }
+        if (/login\.html?$/i.test(destino.pathname)) { window.location.href = 'login.html'; return; }
+        if (ehPaginaRaiz(destino.href)) { fecharAba(aba.id); return; }
+        aba.iframeEl.src = destino.href;
+        aba.link = destino.href.replace(new URL('.', window.location.href).href, '');
+        if (data.payload.titulo) aba.titulo = data.payload.titulo;
+        renderizarAbas();
+        return;
+    }
+
     if (data.type !== 'SICGM_ABRIR_ABA') return;
     const { link, titulo, tabId } = data;
     if (!link || !titulo) return;
@@ -405,6 +449,7 @@ function toggleAjudaSubmenu() {
 
 function abrirAba(link, titulo, tabId) {
     let linkFinal = String(link || '').replace(/^\/+/, '');
+    if (ehPaginaRaiz(linkFinal)) return;
     const existente = abasAbertas.find(a => a.link === linkFinal);
     if (existente) { ativarAba(existente.id); return; }
 

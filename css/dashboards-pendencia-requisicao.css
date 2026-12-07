@@ -6,7 +6,6 @@
 
 .kpi-card.status-pendente .kpi-value { color: #dc3545; }
 .kpi-card.status-baixado .kpi-value { color: #28a745; }
-.kpi-card.status-total .kpi-value { color: #3d8bfd; }
 .kpi-card.status-valor .kpi-value { color: #28a745; font-size: 14px; }
 .kpi-card.status-sobra .kpi-value { color: #d69e2e; }
 .kpi-card.status-falta .kpi-value { color: #dc3545; }

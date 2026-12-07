@@ -45,18 +45,18 @@ function validarLogin() {
     try {
         if (typeof authService === 'undefined' || !authService) {
             console.warn('⚠️ authService não disponível — redirecionando para login');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return false;
         }
         if (!authService.isLoggedIn()) {
             console.warn('⚠️ Usuário não logado — redirecionando para login');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return false;
         }
         return true;
     } catch (e) {
         console.error('❌ Erro na validação de login:', e);
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 }
@@ -199,31 +199,6 @@ function abrirFullscreen() {
 }
 
 // ============================================
-// REDIRECIONAR PARA HOME (baseado no perfil)
-// ============================================
-function redirecionarParaHome() {
-    try {
-        let perfil = 'GESTAO';
-
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) perfil = user.perfil;
-        }
-
-        const homeMap = {
-            'OPERACIONAL': '../home-operacional.html',
-            'GESTAO': '../home-gestao.html',
-            'VISUALIZACAO': '../home-visualizacao.html'
-        };
-
-        window.location.href = homeMap[perfil] || '../home-gestao.html';
-    } catch (e) {
-        console.error('❌ Erro ao redirecionar:', e);
-        window.location.href = '../home-gestao.html';
-    }
-}
-
-// ============================================
 // STATUS BAR
 // ============================================
 function atualizarStatus(estado, texto) {
@@ -259,5 +234,4 @@ document.addEventListener('DOMContentLoaded', () => {
 window.selecionarBI = selecionarBI;
 window.recarregarBI = recarregarBI;
 window.abrirFullscreen = abrirFullscreen;
-window.redirecionarParaHome = redirecionarParaHome;
 window.onFrameLoad = onFrameLoad;

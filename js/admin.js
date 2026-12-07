@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log('👑 Painel Admin iniciado');
 
     if (typeof authService === 'undefined') {
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return;
     }
 
@@ -47,13 +47,13 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     if (!authService.isLoggedIn()) {
         alert('🔒 Faça login primeiro.');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return;
     }
 
     if (!authService.ehGestao()) {
         alert('🔒 Apenas GESTÃO pode acessar.');
-        window.location.href = '../home-unificada.html';
+        CONFIG.goHome();
         return;
     }
 
@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     setInterval(() => {
         if (typeof authService !== 'undefined' && !authService.isLoggedIn()) {
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
         }
     }, 30000);
 });
@@ -434,7 +434,7 @@ async function sair() {
     try {
         if (typeof authService !== 'undefined') await authService.logout();
     } catch (_) {}
-    window.location.href = '../login.html';
+    CONFIG.irParaLogin();
 }
 
 // ============================================

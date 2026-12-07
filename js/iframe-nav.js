@@ -10,6 +10,13 @@
 (function() {
     'use strict';
 
+    // Navega a aba atual (o iframe). Fora de iframe, navega a própria página.
+    window.navegarNaAbaAtual = function (url, titulo) {
+        if (window.self === window.top) { window.location.href = url; return; }
+        const abs = new URL(url, window.location.href).href;
+        window.top.postMessage({ type: 'NAVEGAR_NA_ABA', payload: { url: abs, titulo } }, window.location.origin);
+    };
+
     if (window.self === window.top) {
         console.log('ℹ️ iframe-nav.js: não está em iframe, saindo');
         return;
@@ -182,10 +189,6 @@
     // Aliases para compatibilidade com iframe-nav.js v4 (outras páginas podem chamar)
     window.solicitarNovaAba = function (id, titulo, url) {
         pedirAbrirAba(url || id, titulo);
-    };
-    window.navegarNaAbaAtual = function (url, titulo) {
-        // v10 não implementa navegação "na aba atual" — trata como nova aba
-        pedirAbrirAba(url, titulo);
     };
 
     console.log('✅ iframe-nav.js v10 pronto');

@@ -650,11 +650,6 @@
     transform: translateY(20px);
 }
 
-.btn-navegacao.visivel {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0);
-}
 
 .btn-navegacao:hover {
     background: #3182CE;

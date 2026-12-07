@@ -19,7 +19,6 @@
 .kpi-card.status-devolvida.active { border-color: #28a745; background: #d1fae5; }
 .kpi-card.status-devolvida.active::after { color: #28a745; }
 
-.kpi-card.status-total .kpi-value { color: #3d8bfd; }
 .kpi-card.status-total.active { border-color: #3d8bfd; background: #dbeafe; }
 .kpi-card.status-total.active::after { color: #3d8bfd; }
 

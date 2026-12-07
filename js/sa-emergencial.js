@@ -16,7 +16,6 @@ let dadosSessao = null;
 let sasCarregadas = [];
 let saAtual = null;
 let usuariosAutorizados = [];
-let colaboradoresCache = {};
 let materiaisCache = {};
 let popupTimeout = null;
 let popupElement = null;
@@ -33,33 +32,6 @@ let _modalAssinaturaTipo = null;
 let _modalResizeTimeout = null;
 let _modalAssinaturaConfirmada = false;
 let _modalHandleResize = null;
-
-// ============================================
-// FUNÇÃO PARA VOLTAR PARA HOME
-// ============================================
-
-function redirecionarParaHome() {
-    console.log('🏠 Redirecionando para home...');
-    try {
-        let perfil = 'GESTAO';
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) perfil = user.perfil;
-        }
-        const homeMap = {
-            'OPERACIONAL': '../home-operacional.html',
-            'GESTAO': '../home-gestao.html',
-            'VISUALIZACAO': '../home-visualizacao.html'
-        };
-        const homePage = homeMap[perfil] || '../home-gestao.html';
-        window.location.href = homePage;
-    } catch (error) {
-        console.error('❌ Erro ao redirecionar:', error);
-        window.location.href = '../home-gestao.html';
-    }
-}
-
-window.redirecionarParaHome = redirecionarParaHome;
 
 // ============================================
 // TOAST DE NOTIFICAÇÃO
@@ -164,68 +136,6 @@ function usuarioPodeCriarSA(matricula) {
     return usuariosAutorizados.includes(matricula);
 }
 
-// ============================================
-// CARREGAR COLABORADORES
-// ============================================
-
-async function carregarColaboradoresSA() {
-    try {
-        const response = await fetch('../data/colaboradores-s-a.txt');
-        
-        if (!response.ok) {
-            console.warn('⚠️ Arquivo colaboradores-s-a.txt não encontrado');
-            return;
-        }
-        
-        const texto = await response.text();
-        const linhas = texto.trim().split('\n');
-        
-        colaboradoresCache = {};
-        
-        for (let i = 1; i < linhas.length; i++) {
-            const linha = linhas[i].trim();
-            if (!linha) continue;
-            
-            const partes = linha.split('\t');
-            if (partes.length >= 6) {
-                const filial = partes[0].trim();
-                const matricula = partes[1].trim();
-                const colaborador = partes[2].trim();
-                const cpf = partes[3].trim();
-                const centroCusto = partes[4].trim();
-                const funcao = partes[5].trim();
-                
-                if (matricula) {
-                    colaboradoresCache[matricula] = {
-                        filial: filial,
-                        matricula: matricula,
-                        nome: colaborador,
-                        cpf: cpf,
-                        centro_custo: centroCusto,
-                        funcao: funcao
-                    };
-                    
-                    const matriculaComZeros = String(matricula).padStart(6, '0');
-                    if (matriculaComZeros !== matricula) {
-                        colaboradoresCache[matriculaComZeros] = {
-                            filial: filial,
-                            matricula: matriculaComZeros,
-                            nome: colaborador,
-                            cpf: cpf,
-                            centro_custo: centroCusto,
-                            funcao: funcao
-                        };
-                    }
-                }
-            }
-        }
-        
-        console.log('✅ Colaboradores S.A. carregados:', Object.keys(colaboradoresCache).length);
-        
-    } catch (error) {
-        console.error('❌ Erro ao carregar colaboradores:', error);
-    }
-}
 
 // ============================================
 // CARREGAR MATERIAIS
@@ -271,34 +181,6 @@ async function carregarMateriaisSA() {
 }
 
 // ============================================
-// FUNÇÕES DE DATA
-// ============================================
-
-function getDataBrasil() {
-    const agora = new Date();
-    const offsetBrasil = -3;
-    const horaUTC = agora.getTime() + (agora.getTimezoneOffset() * 60000);
-    const dataBrasil = new Date(horaUTC + (offsetBrasil * 3600000));
-    return dataBrasil.toISOString().split('T')[0];
-}
-
-function formatarDataHora(dataString) {
-    if (!dataString) return '-';
-    try {
-        const data = new Date(dataString);
-        return data.toLocaleString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    } catch {
-        return dataString;
-    }
-}
-
-// ============================================
 // CARREGAR DADOS DO USUÁRIO
 // ============================================
 
@@ -308,20 +190,20 @@ function carregarDadosUsuario() {
     try {
         if (typeof authService === 'undefined' || !authService) {
             console.error('❌ authService não disponível');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
         if (!authService.isLoggedIn()) {
             console.error('❌ Usuário não logado');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
         const user = authService.getUserData();
         if (!user) {
             console.error('❌ Dados do usuário não encontrados');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
@@ -349,7 +231,7 @@ function carregarDadosUsuario() {
         
     } catch (error) {
         console.error('❌ Erro ao carregar dados do usuário:', error);
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 }
@@ -358,56 +240,37 @@ function carregarDadosUsuario() {
 // BUSCAR COLABORADOR
 // ============================================
 
-function buscarColaboradorArquivo(matricula) {
-    matricula = matricula.trim();
-    if (!matricula) return null;
-    
-    if (colaboradoresCache[matricula]) {
-        return colaboradoresCache[matricula];
-    }
-    
-    const matriculaComZeros = String(matricula).padStart(6, '0');
-    if (colaboradoresCache[matriculaComZeros]) {
-        return colaboradoresCache[matriculaComZeros];
-    }
-    
-    for (const key of Object.keys(colaboradoresCache)) {
-        if (key === matricula || key === matriculaComZeros) {
-            return colaboradoresCache[key];
-        }
-    }
-    
-    return null;
-}
 
 async function buscarColaborador() {
     const matriculaInput = document.getElementById('matricula');
     const matricula = matriculaInput.value.trim();
-    
+    const campos = { colaborador: 'nome', cpf: 'cpf', funcao: 'funcao', filial: 'filial', centroCusto: 'centro_custo' };
+
     if (!matricula) {
         mostrarToast('⚠️ Digite uma matrícula', 'aviso');
         return;
     }
-    
-    const colaborador = buscarColaboradorArquivo(matricula);
-    
+
+    // Busca uma pessoa por vez na API (a lista com CPFs não fica mais pública no site)
+    let colaborador = null;
+    try {
+        const r = await fetch(`${API_URL}/colaborador-sa?matricula=${encodeURIComponent(matricula)}`);
+        if (r.ok) colaborador = await r.json();
+        else if (r.status !== 404) throw new Error('HTTP ' + r.status);
+    } catch (error) {
+        console.error('❌ Erro ao buscar colaborador:', error);
+        mostrarToast('⚠️ Erro ao buscar colaborador. Tente de novo.', 'erro');
+        return;
+    }
+
+    for (const [id, chave] of Object.entries(campos))
+        document.getElementById(id).value = colaborador ? (colaborador[chave] || '') : '';
+
     if (colaborador) {
-        document.getElementById('colaborador').value = colaborador.nome || '';
-        document.getElementById('cpf').value = colaborador.cpf || '';
-        document.getElementById('funcao').value = colaborador.funcao || '';
-        document.getElementById('filial').value = colaborador.filial || '';
-        document.getElementById('centroCusto').value = colaborador.centro_custo || '';
-        
         matriculaInput.value = colaborador.matricula;
-        
         mostrarToast(`✅ ${colaborador.nome} encontrado!`, 'sucesso');
     } else {
         mostrarToast('❌ Colaborador não encontrado', 'erro');
-        document.getElementById('colaborador').value = '';
-        document.getElementById('cpf').value = '';
-        document.getElementById('funcao').value = '';
-        document.getElementById('filial').value = '';
-        document.getElementById('centroCusto').value = '';
     }
 }
 
@@ -863,7 +726,7 @@ async function salvarSA() {
         
         if (!dadosSessao) {
             mostrarToast('⚠️ Sessão expirada. Faça login novamente.', 'erro');
-            setTimeout(() => { window.location.href = '../login.html'; }, 1500);
+            setTimeout(() => { CONFIG.irParaLogin(); }, 1500);
             return;
         }
     }
@@ -2290,7 +2153,6 @@ function configurarFiltros(sas) {
 
         <div class="filtro-acoes">
             <button class="btn-limpar-filtros" onclick="limparFiltrosSA()">✕ Limpar</button>
-            <button class="btn-voltar-home" onclick="redirecionarParaHome()">🏠 Início</button>
             ${podeCriar ? `<button class="btn-nova-sa" id="btnNovaSA" onclick="criarNovaSA()">➕ Nova S.A.</button>` : ''}
         </div>
 
@@ -2397,7 +2259,7 @@ async function carregarSAFormulario() {
             }
         }
         if (!dadosSessao) {
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return;
         }
     }
@@ -2525,8 +2387,6 @@ async function carregarSAFormulario() {
 // NAVEGAÇÃO
 // ============================================
 
-function irParaTopo() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
-function irParaFim() { window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 function controlarBotoesNavegacao() {
     const btnTopo = document.getElementById('btnTopo');
@@ -2559,7 +2419,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     await Promise.all([
         carregarUsuariosAutorizados(),
-        carregarColaboradoresSA(),
         carregarMateriaisSA()
     ]);
     
@@ -2595,9 +2454,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 // EXPOR FUNÇÕES GLOBAIS
 // ============================================
 
-window.redirecionarParaHome = redirecionarParaHome;
-window.irParaTopo = irParaTopo;
-window.irParaFim = irParaFim;
 window.carregarListaSA = carregarListaSA;
 window.verificarAssinaturas = verificarAssinaturas;
 window.verificarAssinaturaConcluida = verificarAssinaturaConcluida;

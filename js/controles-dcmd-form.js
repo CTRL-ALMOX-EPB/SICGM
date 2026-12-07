@@ -321,15 +321,6 @@ function mostrarErroLoadingFormulario(mensagem) {
 // HELPERS DE NAVEGAÇÃO EM ABAS
 // ============================================
 
-function navegarNaAbaAtual(url, titulo) {
-    try {
-        window.top.postMessage({ type: 'NAVEGAR_NA_ABA', payload: { url, titulo } }, '*');
-    } catch (e) {
-        try { window.parent.postMessage({ type: 'NAVEGAR_NA_ABA', payload: { url, titulo } }, '*'); }
-        catch (_) { window.location.href = url; }
-    }
-}
-
 function solicitarNovaAbaSeDisponivel(url, titulo) {
     if (typeof window.solicitarNovaAba === 'function') {
         window.solicitarNovaAba(url, titulo, url);
@@ -342,27 +333,6 @@ function solicitarNovaAbaSeDisponivel(url, titulo) {
 // UTILIDADES
 // ============================================
 
-function redirecionarParaHome() {
-    const sessao = sessionStorage.getItem('sessaoSICGM');
-    if (sessao) {
-        try {
-            const dados = JSON.parse(sessao);
-            const homeMap = {
-                'OPERACIONAL': '../home-operacional.html',
-                'GESTAO': '../home-gestao.html',
-                'VISUALIZACAO': '../home-visualizacao.html'
-            };
-            const homePage = homeMap[dados.perfil] || '../index.html';
-            window.location.href = homePage;
-        } catch (e) {
-            window.location.href = '../index.html';
-        }
-    } else {
-        window.location.href = '../index.html';
-    }
-}
-
-window.redirecionarParaHome = redirecionarParaHome;
 
 function mostrarToast(mensagem, tipo = 'info') {
     const toastExistente = document.querySelector('.toast-notificacao');
@@ -416,18 +386,18 @@ function mostrarToast(mensagem, tipo = 'info') {
 function carregarDadosUsuario() {
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
     if (!authService.isLoggedIn()) {
         console.error('❌ Usuário não logado');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
     const user = authService.getUserData();
     if (!user) {
         console.error('❌ Dados do usuário não encontrados');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
     
@@ -532,13 +502,6 @@ function voltarParaPainel() {
 
 window.voltarParaPainel = voltarParaPainel;
 
-function irParaTopo() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function irParaFim() {
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-}
 
 function controlarBotoesNavegacao() {
     const btnTopo = document.getElementById('btnTopo');
@@ -3364,10 +3327,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 // EXPORTS GLOBAIS
 // ============================================
 
-window.redirecionarParaHome = redirecionarParaHome;
 window.voltarParaPainel = voltarParaPainel;
-window.irParaTopo = irParaTopo;
-window.irParaFim = irParaFim;
 window.buscarMaterial = buscarMaterial;
 window.adicionarLinhaItem = adicionarLinhaItem;
 window.removerItem = removerItem;
@@ -3383,7 +3343,6 @@ window.aplicarEmMassa = aplicarEmMassa;
 window.aplicarEmMassaSelect = aplicarEmMassaSelect;
 window.isCampoEditavel = isCampoEditavel;
 window.getElementosEditaveis = getElementosEditaveis;
-window.formatarData = formatarData;
 window.formatarNumero = formatarNumero;
 window.getNomeUsuarioLogado = getNomeUsuarioLogado;
 window.getMatriculaUsuarioLogado = getMatriculaUsuarioLogado;

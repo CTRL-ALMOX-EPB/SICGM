@@ -58,12 +58,12 @@
             if (window.self !== window.top) {
                 // Estou em iframe → avisa o parent para redirecionar a janela inteira
                 try {
-                    window.parent.postMessage({ type: 'PRECISA_LOGIN' }, '*');
+                    window.top.postMessage({ type: 'PRECISA_LOGIN' }, window.location.origin);
                 } catch (_) {
-                    window.location.href = 'login.html';
+                    CONFIG.irParaLogin();
                 }
             } else {
-                window.location.href = 'login.html';
+                CONFIG.irParaLogin();
             }
             return;
         }
@@ -142,7 +142,7 @@
             sessionStorage.clear();
         }
 
-        window.location.href = 'login.html';
+        CONFIG.irParaLogin();
     }
 
     window.sair = sair;

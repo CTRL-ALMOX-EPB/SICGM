@@ -1176,3 +1176,6 @@
 
     .btn-aba { font-size: 10px; padding: 4px 10px; }
 }
+/* Regras que eram repetidas em cada dashboard */
+.kpi-card.status-total .kpi-value { color: #3d8bfd; }
+

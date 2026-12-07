@@ -63,46 +63,23 @@ const CONFIG = {
         window.location.href = url;
     },
 
+    // URL absoluta de uma página do SICGM (funciona de qualquer subpasta ou iframe)
+    urlAbsoluta: function(page) {
+        return `${window.location.origin}${this.getBasePath()}/${String(page).replace(/^(\.\.\/|\/)+/, '')}`;
+    },
+
+    // Login sempre na janela inteira, nunca dentro de uma aba
+    irParaLogin: function() {
+        window.top.location.href = this.urlAbsoluta('login.html');
+    },
+
+    // Dentro de uma aba: fecha a aba (a home já está por trás). Fora: abre a home.
     goHome: function() {
-        let perfil = 'GESTAO';
-
-        try {
-            if (typeof authService !== 'undefined' && authService) {
-                const user = authService.getUserData();
-                if (user && user.perfil) {
-                    perfil = user.perfil;
-                } else {
-                    const token = sessionStorage.getItem('auth_token');
-                    if (token) {
-                        const payload = JSON.parse(atob(token));
-                        if (payload && payload.perfil) {
-                            perfil = payload.perfil;
-                        }
-                    }
-                }
-            } else {
-                const token = sessionStorage.getItem('auth_token');
-                if (token) {
-                    const payload = JSON.parse(atob(token));
-                    if (payload && payload.perfil) {
-                        perfil = payload.perfil;
-                    }
-                }
-            }
-        } catch (e) {
-            console.warn('⚠️ Não foi possível obter o perfil, usando padrão:', e);
+        if (window.self !== window.top) {
+            window.top.postMessage({ type: 'SICGM_FECHAR_ABA' }, window.location.origin);
+            return;
         }
-
-        const HOME_PAGES = {
-            'OPERACIONAL': 'home-operacional.html',
-            'GESTAO': 'home-gestao.html',
-            'VISUALIZACAO': 'home-visualizacao.html'
-        };
-
-        const homePage = HOME_PAGES[perfil.toUpperCase()] || 'home-gestao.html';
-
-        console.log(`🏠 Voltando para home: ${homePage} (Perfil: ${perfil})`);
-        this.navigateTo(homePage);
+        window.location.href = this.urlAbsoluta('home-unificada.html');
     },
 
     isLoggedIn: function() {
@@ -153,6 +130,10 @@ const CONFIG = {
 };
 
 window.CONFIG = CONFIG;
+window.goHome = window.redirecionarParaHome = window.voltarParaHome = () => CONFIG.goHome();
+
+// Em produção o console fica limpo; no Live Server todos os logs continuam aparecendo
+if (!CONFIG.isDevelopment) console.log = () => {};
 
 console.log(`🌍 Ambiente: ${CONFIG.isDevelopment ? 'DESENVOLVIMENTO (Local)' : 'PRODUÇÃO'}`);
 console.log(`📁 Base Path: ${CONFIG.getBasePath() || '/'}`);

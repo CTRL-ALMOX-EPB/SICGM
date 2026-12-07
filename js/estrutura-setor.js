@@ -16,67 +16,32 @@
         
         if (typeof authService === 'undefined' || !authService) {
             console.error('❌ authService não disponível');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return false;
         }
 
         if (!authService.isLoggedIn()) {
             console.error('❌ Usuário não logado');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return false;
         }
 
         const user = authService.getUserData();
         if (!user) {
             console.error('❌ Dados do usuário não encontrados');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return false;
         }
 
         if (user.perfil !== 'GESTAO') {
             console.error(`❌ Perfil ${user.perfil} não autorizado`);
             alert('🔒 Acesso restrito ao perfil GESTÃO.');
-            window.location.href = '../home-gestao.html';
+            CONFIG.goHome();
             return false;
         }
 
         console.log(`✅ Autenticado: ${user.nome} (${user.perfil})`);
         return true;
-    }
-
-    // ============================================
-    // FUNÇÃO PARA VOLTAR - USANDO CAMINHO RELATIVO
-    // ============================================
-    
-    function voltarParaHome() {
-        console.log('🔙 Voltando para Home...');
-        window.location.href = '../home-gestao.html';
-    }
-
-    // ============================================
-    // CONFIGURAÇÃO DO BOTÃO VOLTAR
-    // ============================================
-    
-    function setupVoltarButton() {
-        const btnVoltar = document.getElementById('btnVoltar');
-        if (!btnVoltar) {
-            console.warn('⚠️ Botão Voltar não encontrado');
-            return;
-        }
-
-        console.log('🔧 Configurando botão Voltar...');
-
-        const newBtn = btnVoltar.cloneNode(true);
-        btnVoltar.parentNode.replaceChild(newBtn, btnVoltar);
-
-        newBtn.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            console.log('🔘 Botão Voltar clicado - redirecionando para ../home-gestao.html');
-            voltarParaHome();
-        });
-
-        console.log('✅ Botão Voltar configurado com sucesso!');
     }
 
     // ============================================
@@ -277,13 +242,11 @@
             console.log('📄 DOM carregado, iniciando...');
             // 🔥 VERIFICAR AUTENTICAÇÃO PRIMEIRO
             if (!verificarAutenticacao()) return;
-            setupVoltarButton();
             initPlanner();
         });
     } else {
         console.log('📄 DOM já carregado, iniciando...');
         if (!verificarAutenticacao()) return;
-        setupVoltarButton();
         initPlanner();
     }
 

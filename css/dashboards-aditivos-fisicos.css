@@ -8,7 +8,6 @@
 .kpi-card.status-nao-aplicado .kpi-value { color: #dc3545; }
 .kpi-card.status-parcial .kpi-value { color: #ff9800; }
 .kpi-card.status-pendente .kpi-value { color: #a0aec0; }
-.kpi-card.status-total .kpi-value { color: #3d8bfd; }
 
 /* Badges de aplicação */
 .badge-aplicacao { font-size: 10px; padding: 2px 10px; border-radius: 12px; font-weight: 500; display: inline-block; white-space: nowrap; }

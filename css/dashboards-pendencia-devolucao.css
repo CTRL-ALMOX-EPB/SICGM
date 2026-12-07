@@ -3,7 +3,6 @@
    ============================================ */
 
 /* KPI cards */
-.kpi-card.status-total .kpi-value { color: #3d8bfd; }
 .kpi-card.status-pendente .kpi-value { color: #ff9800; }
 
 /* Abas específicas */

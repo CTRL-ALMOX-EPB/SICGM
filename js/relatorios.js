@@ -86,20 +86,20 @@ function getDataHoraBrasilString() {
 function carregarDadosUsuarioRelatorio() {
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
     if (!authService.isLoggedIn()) {
         console.error('❌ Usuário não logado');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
     const user = authService.getUserData();
     if (!user) {
         console.error('❌ Dados do usuário não encontrados');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
@@ -117,29 +117,6 @@ function carregarDadosUsuarioRelatorio() {
 }
 
 // ============================================
-// FUNÇÃO PARA REDIRECIONAR PARA HOME
-// ============================================
-
-function redirecionarParaHome() {
-    if (typeof authService !== 'undefined' && authService) {
-        const user = authService.getUserData();
-        if (user) {
-            const homeMap = {
-                'OPERACIONAL': '../home-operacional.html',
-                'GESTAO': '../home-gestao.html',
-                'VISUALIZACAO': '../home-visualizacao.html'
-            };
-            const homePage = homeMap[user.perfil] || '../index.html';
-            window.location.href = homePage;
-            return;
-        }
-    }
-    window.location.href = '../index.html';
-}
-
-window.redirecionarParaHome = redirecionarParaHome;
-
-// ============================================
 // FUNÇÕES DE FORMATAÇÃO
 // ============================================
 
@@ -153,21 +130,6 @@ function formatarData(dataString) {
     }
 }
 
-function formatarDataHora(dataString) {
-    if (!dataString) return '-';
-    try {
-        const data = new Date(dataString);
-        return data.toLocaleString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    } catch {
-        return dataString;
-    }
-}
 
 function formatarMoeda(valor) {
     return new Intl.NumberFormat('pt-BR', {
@@ -176,92 +138,6 @@ function formatarMoeda(valor) {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     }).format(valor);
-}
-
-// ============================================
-// TOAST DE NOTIFICAÇÃO
-// ============================================
-
-function mostrarToast(mensagem, tipo) {
-    const toastExistente = document.querySelector('.toast-notificacao');
-    if (toastExistente) {
-        toastExistente.remove();
-    }
-    
-    const toast = document.createElement('div');
-    toast.className = `toast-notificacao toast-${tipo}`;
-    toast.innerHTML = mensagem;
-    
-    Object.assign(toast.style, {
-        position: 'fixed',
-        top: '20px',
-        right: '20px',
-        padding: '15px 25px',
-        borderRadius: '8px',
-        fontSize: '14px',
-        fontWeight: '500',
-        zIndex: '9999',
-        maxWidth: '400px',
-        boxShadow: '0 10px 30px rgba(0, 0, 0, 0.2)',
-        transform: 'translateX(120%)',
-        transition: 'transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55)',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '10px',
-        border: '1px solid rgba(255,255,255,0.2)',
-        backdropFilter: 'blur(10px)'
-    });
-    
-    const cores = {
-        sucesso: {
-            background: 'linear-gradient(135deg, #48bb78, #38a169)',
-            color: '#ffffff',
-            borderColor: '#48bb78'
-        },
-        erro: {
-            background: 'linear-gradient(135deg, #fc8181, #e53e3e)',
-            color: '#ffffff',
-            borderColor: '#fc8181'
-        },
-        info: {
-            background: 'linear-gradient(135deg, #63b3ed, #4299e1)',
-            color: '#ffffff',
-            borderColor: '#63b3ed'
-        },
-        aviso: {
-            background: 'linear-gradient(135deg, #f6ad55, #ed8936)',
-            color: '#ffffff',
-            borderColor: '#f6ad55'
-        }
-    };
-    
-    const cor = cores[tipo] || cores.info;
-    toast.style.background = cor.background;
-    toast.style.color = cor.color;
-    toast.style.borderColor = cor.borderColor;
-    
-    document.body.appendChild(toast);
-    
-    toast.offsetHeight;
-    toast.style.transform = 'translateX(0)';
-    
-    setTimeout(() => {
-        toast.style.transform = 'translateX(120%)';
-        setTimeout(() => {
-            if (toast.parentNode) {
-                toast.remove();
-            }
-        }, 400);
-    }, 4000);
-    
-    toast.addEventListener('click', () => {
-        toast.style.transform = 'translateX(120%)';
-        setTimeout(() => {
-            if (toast.parentNode) {
-                toast.remove();
-            }
-        }, 400);
-    });
 }
 
 // ============================================
@@ -1446,19 +1322,6 @@ function exportarPDF() {
 // FUNÇÕES DE NAVEGAÇÃO - TOPO E FIM
 // ============================================
 
-function irParaTopo() {
-    window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-    });
-}
-
-function irParaFim() {
-    window.scrollTo({
-        top: document.body.scrollHeight,
-        behavior: 'smooth'
-    });
-}
 
 function controlarBotoesNavegacao() {
     const btnTopo = document.getElementById('btnTopo');
@@ -2467,7 +2330,7 @@ async function monitorarEEnviarRelatorio() {
 document.addEventListener('DOMContentLoaded', async function() {
     const sessao = carregarDadosUsuarioRelatorio();
     if (!sessao) {
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return;
     }
     
@@ -2540,9 +2403,6 @@ window.carregarRelatorios = carregarRelatorios;
 window.limparFiltros = limparFiltros;
 window.exportarExcel = exportarExcel;
 window.exportarPDF = exportarPDF;
-window.redirecionarParaHome = redirecionarParaHome;
-window.irParaTopo = irParaTopo;
-window.irParaFim = irParaFim;
 window.controlarBotoesNavegacao = controlarBotoesNavegacao;
 window.ativarAbaContagem = ativarAbaContagem;
 window.ativarDeposito = ativarDeposito;

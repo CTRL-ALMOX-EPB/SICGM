@@ -216,62 +216,34 @@ function verificarAutenticacaoGestao() {
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
         alert('🔒 Sessão inválida. Faça login novamente.');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 
     if (!authService.isLoggedIn()) {
         console.error('❌ Usuário não logado');
         alert('🔒 Sessão expirada. Faça login novamente.');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 
     const user = authService.getUserData();
     if (!user) {
         console.error('❌ Dados do usuário não encontrados');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 
     if (user.perfil !== 'GESTAO') {
         console.error(`❌ Perfil ${user.perfil} não autorizado`);
         alert('🔒 Acesso restrito ao perfil GESTÃO.');
-        window.location.href = '../home-gestao.html';
+        CONFIG.goHome();
         return false;
     }
 
     console.log(`✅ Autenticado: ${user.nome} (${user.perfil})`);
     return true;
 }
-
-// ============================================
-// VOLTAR PARA HOME
-// ============================================
-function voltarParaHome() {
-    try {
-        if (window.CONFIG && typeof CONFIG.goHome === 'function') {
-            CONFIG.goHome();
-        } else {
-            let perfil = 'GESTAO';
-            if (typeof authService !== 'undefined' && authService) {
-                const user = authService.getUserData();
-                if (user && user.perfil) perfil = user.perfil;
-            }
-            const homeMap = {
-                'OPERACIONAL': '../home-operacional.html',
-                'GESTAO': '../home-gestao.html',
-                'VISUALIZACAO': '../home-visualizacao.html'
-            };
-            window.location.href = homeMap[perfil] || '../home-gestao.html';
-        }
-    } catch (error) {
-        console.error('❌ Erro ao redirecionar:', error);
-        window.location.href = '../home-gestao.html';
-    }
-}
-
-window.voltarParaHome = voltarParaHome;
 
 // ============================================
 // BUSCAR DADOS
@@ -1024,5 +996,4 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 window.aplicarFiltros = aplicarFiltros;
-window.voltarParaHome = voltarParaHome;
 window.formatarNumeroObra = formatarNumeroObra;

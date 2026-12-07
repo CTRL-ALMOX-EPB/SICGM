@@ -25,20 +25,20 @@ function verificarAutenticacao() {
     // 🔥 USAR authService EM VEZ DA SESSÃO ANTIGA
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
-        window.location.href = 'login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 
     if (!authService.isLoggedIn()) {
         console.error('❌ Usuário não logado');
-        window.location.href = 'login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 
     const user = authService.getUserData();
     if (!user) {
         console.error('❌ Dados do usuário não encontrados');
-        window.location.href = 'login.html';
+        CONFIG.irParaLogin();
         return false;
     }
 

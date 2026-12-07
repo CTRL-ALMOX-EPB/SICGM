@@ -1,12 +1,8 @@
 const CHAMADOS_WORKER_URL = 'https://chamados.alefe-gomes-72f.workers.dev';
 
 const TELAS_SISTEMA = [
-    { arquivo: 'index.htm', titulo: 'Página Inicial' },
     { arquivo: 'login.html', titulo: 'Login' },
     { arquivo: 'home-unificada.html', titulo: 'Home - SICGM' },
-    { arquivo: 'home-gestao.html', titulo: 'Home - Gestão' },
-    { arquivo: 'home-operacional.html', titulo: 'Home - Operacional' },
-    { arquivo: 'home-visualizacao.html', titulo: 'Home - Visualização' },
     { arquivo: 'contagem-diaria/index.html', titulo: 'Contagem Diária' },
     { arquivo: 'contagem-diaria/contagem-dmpc.html', titulo: 'Contagem Diária DMPC' },
     { arquivo: 'controles/index.html', titulo: 'Controles - Listagem' },
@@ -17,16 +13,14 @@ const TELAS_SISTEMA = [
     { arquivo: 'dashboards/farol-obras.html', titulo: 'Dashboard - Farol de Obras' },
     { arquivo: 'dashboards/pendencia-devolucao.html', titulo: 'Dashboard - Pendência Devolução' },
     { arquivo: 'dashboards/pendencia-requisicao.html', titulo: 'Dashboard - Pendência Requisição' },
-    { arquivo: 'gestão/admin.html', titulo: 'Gestão - Admin' },
-    { arquivo: 'gestão/estrutura-setor.html', titulo: 'Gestão - Estrutura Setor' },
-    { arquivo: 'gestão/indicadores.html', titulo: 'Gestão - Indicadores' },
-    { arquivo: 'gestão/planejamento.html', titulo: 'Gestão - Planejamento' },
-    { arquivo: 'mgm-list/index.html', titulo: 'MGM List' },
+    { arquivo: 'gestao/admin.html', titulo: 'Gestão - Admin' },
+    { arquivo: 'gestao/estrutura-setor.html', titulo: 'Gestão - Estrutura Setor' },
+    { arquivo: 'gestao/indicadores.html', titulo: 'Gestão - Indicadores' },
+    { arquivo: 'gestao/planejamento.html', titulo: 'Gestão - Planejamento' },
     { arquivo: 'processos/index.html', titulo: 'Processos' },
     { arquivo: 'relatorios/relatorio-contagem.html', titulo: 'Relatório - Contagem' },
     { arquivo: 'relatorios/busca-trafo.html', titulo: 'Relatório - Busca Trafo' },
     { arquivo: 'sa-emergencial/index.html', titulo: 'SA Emergencial - Início' },
-    { arquivo: 'sa-emergencial/assinar.html', titulo: 'SA Emergencial - Assinar' },
     { arquivo: 'sa-emergencial/formulario.html', titulo: 'SA Emergencial - Formulário' }
 ];
 
@@ -1569,13 +1563,7 @@ document.addEventListener('keydown', e => {
 // ============================================
 // REDIRECIONAMENTO PARA HOME (UNIFICADO)
 // ============================================
-function redirecionarParaHome() {
-    const base = getBasePath();
-    // 🔥 TODOS os perfis vão para a home unificada
-    window.location.href = base + 'home-unificada.html';
-}
 
-window.redirecionarParaHome = redirecionarParaHome;
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {

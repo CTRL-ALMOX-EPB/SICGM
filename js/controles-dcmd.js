@@ -175,20 +175,20 @@ function carregarDadosUsuario() {
     try {
         if (typeof authService === 'undefined' || !authService) {
             console.error('❌ authService não disponível');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
         if (!authService.isLoggedIn()) {
             console.error('❌ Usuário não logado');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
         const user = authService.getUserData();
         if (!user) {
             console.error('❌ Dados do usuário não encontrados');
-            window.location.href = '../login.html';
+            CONFIG.irParaLogin();
             return null;
         }
 
@@ -216,40 +216,11 @@ function carregarDadosUsuario() {
         
     } catch (error) {
         console.error('❌ Erro ao carregar dados do usuário:', error);
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 }
 
-function redirecionarParaHome() {
-    console.log('🏠 Redirecionando para home...');
-    
-    try {
-        let perfil = 'GESTAO';
-        
-        if (typeof authService !== 'undefined' && authService) {
-            const user = authService.getUserData();
-            if (user && user.perfil) {
-                perfil = user.perfil;
-            }
-        }
-        
-        const homeMap = {
-            'OPERACIONAL': '../home-operacional.html',
-            'GESTAO': '../home-gestao.html',
-            'VISUALIZACAO': '../home-visualizacao.html'
-        };
-        
-        const homePage = homeMap[perfil] || '../home-gestao.html';
-        window.location.href = homePage;
-        
-    } catch (error) {
-        console.error('❌ Erro ao redirecionar:', error);
-        window.location.href = '../home-gestao.html';
-    }
-}
-
-window.redirecionarParaHome = redirecionarParaHome;
 
 // ============================================
 // TOAST DE NOTIFICAÇÃO
@@ -917,13 +888,6 @@ function formatarData(dataString) {
 // NAVEGAÇÃO
 // ============================================
 
-function irParaTopo() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function irParaFim() {
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-}
 
 function controlarBotoesNavegacao() {
     const btnTopo = document.getElementById('btnTopo');
@@ -979,9 +943,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 // EXPOR FUNÇÕES GLOBAIS
 // ============================================
 
-window.redirecionarParaHome = redirecionarParaHome;
-window.irParaTopo = irParaTopo;
-window.irParaFim = irParaFim;
 window.carregarControles = carregarControles;
 window.criarNovoControle = criarNovoControle;
 window.selecionarTipo = selecionarTipo;

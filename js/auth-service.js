@@ -6,6 +6,29 @@
 // - WORKER_URL preservado do original
 // ============================================
 
+// Toda chamada às APIs (*.alefe-gomes-72f.workers.dev) leva o sid da sessão.
+// Se a API responder 401 (sid venceu ou ainda não existe), abre outra sessão com o Firebase e tenta 1 vez de novo.
+// As rotas /sessions/ ficam de fora da nova tentativa: registerActiveSession já trata as falhas delas.
+(() => {
+    const fetchOriginal = window.fetch.bind(window);
+    const ehApi = url => /^https:\/\/[^/]+\.alefe-gomes-72f\.workers\.dev\//.test(url);
+    const comSid = (opcoes, sid) => {
+        if (!sid) return opcoes;
+        const headers = new Headers(opcoes.headers || {});
+        headers.set('Authorization', 'Bearer ' + sid);
+        return { ...opcoes, headers };
+    };
+    window.fetch = async (entrada, opcoes = {}) => {
+        if (entrada instanceof URL) entrada = entrada.href;
+        if (typeof entrada !== 'string' || !ehApi(entrada) || new Headers(opcoes.headers || {}).has('Authorization'))
+            return fetchOriginal(entrada, opcoes);
+        const r = await fetchOriginal(entrada, comSid(opcoes, sessionStorage.getItem('sicgm_sid')));
+        if (r.status !== 401 || entrada.includes('/api/sessions/') || typeof authService === 'undefined'
+            || !(await authService.novaSessaoFirebase())) return r;
+        return fetchOriginal(entrada, comSid(opcoes, sessionStorage.getItem('sicgm_sid')));
+    };
+})();
+
 class AuthService {
     constructor() {
         this.auth = null;
@@ -21,6 +44,7 @@ class AuthService {
         this.KEY_TOKEN = 'auth_token';
         this.KEY_EXPIRY = 'session_expiry';
         this.KEY_LAST_EMAIL = 'auth_last_email';
+        this.KEY_SID = 'sicgm_sid'; // sessão do servidor (o fetch do topo do arquivo usa)
 
         this._logoutInProgress = false;
         this._initPromise = this._init();
@@ -82,6 +106,38 @@ class AuthService {
     _clearLocal() {
         try { sessionStorage.removeItem(this.KEY_TOKEN); } catch (_) {}
         try { sessionStorage.removeItem(this.KEY_EXPIRY); } catch (_) {}
+        this._setSid(null);
+    }
+
+    _sid() { try { return sessionStorage.getItem(this.KEY_SID); } catch (_) { return null; } }
+    _setSid(sid) {
+        try { sid ? sessionStorage.setItem(this.KEY_SID, sid) : (sessionStorage.removeItem(this.KEY_SID), sessionStorage.removeItem('sicgm_sid_renovado_em')); } catch (_) {}
+    }
+
+    // Aba recém-aberta: espera o Firebase restaurar o usuário (até 2,5 s) antes de pedir o token
+    async _tokenFirebase() {
+        try {
+            await this.waitForInit();
+            if (!this.auth) return null;
+            if (!this.auth.currentUser) await new Promise(ok => {
+                const fim = setTimeout(ok, 2500);
+                const parar = this.auth.onAuthStateChanged(u => { if (u) { clearTimeout(fim); ok(); } });
+                setTimeout(() => { try { parar(); } catch (_) {} }, 2600);
+            });
+            return this.auth.currentUser ? await this.auth.currentUser.getIdToken() : null;
+        } catch (_) { return null; }
+    }
+
+    // Várias chamadas com 401 ao mesmo tempo abrem uma sessão só
+    novaSessaoFirebase() {
+        if (!this._novaSessao) {
+            this._novaSessao = (async () => {
+                this._setSid(null);
+                const idToken = await this._tokenFirebase();
+                return !!idToken && await this.registerActiveSession(this.getUserData() || {}, idToken) && !!this._sid();
+            })().finally(() => { this._novaSessao = null; });
+        }
+        return this._novaSessao;
     }
 
     // ============================================
@@ -93,8 +149,9 @@ class AuthService {
             this.showLoading(true);
             const cred = await this.auth.signInWithEmailAndPassword(email, senha);
             this.currentUser = cred.user;
+            const idToken = await cred.user.getIdToken();
 
-            const userData = await this.fetchUserData(email);
+            const userData = await this.fetchUserData(email, idToken);
             if (!userData) throw new Error('Dados do usuário não encontrados');
             if (userData.ativo === false) {
                 await this.auth.signOut();
@@ -110,7 +167,7 @@ class AuthService {
                 throw new Error('Perfil TÉCNICA requer o departamento DCMD. Contate a Gestão.');
             }
 
-            await this.registerActiveSession(userData);
+            await this.registerActiveSession(userData, idToken);
             this.createSession(userData);
             return { success: true, user: userData };
         } catch (error) {
@@ -162,14 +219,17 @@ class AuthService {
         if (!email) return false;
 
         try {
+            // Aba nova: o login do Firebase prova quem é; o servidor devolve um sid para esta aba
+            const idToken = await this._tokenFirebase();
             const r = await fetch(`${this.WORKER_URL}/sessions/check`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: 'Bearer ' + idToken } : {}) },
                 body: JSON.stringify({ email })
             });
             if (!r.ok) return false;
 
             const data = await r.json();
+            if (data.sid) this._setSid(data.sid);
             if (!data.active || !data.sessao) {
                 if (this.auth && this.auth.currentUser) {
                     try { await this.auth.signOut(); } catch (_) {}
@@ -303,7 +363,7 @@ class AuthService {
             }
             if (emailToRemove) {
                 try {
-                    await fetch(`${this.WORKER_URL}/sessions/remove`, {
+                    await fetch(`${this.WORKER_URL}/sessions/remove`, { // leva o sid pelo fetch do topo
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ email: emailToRemove })
@@ -328,11 +388,11 @@ class AuthService {
     // ============================================
     // WORKER
     // ============================================
-    async fetchUserData(email) {
+    async fetchUserData(email, idToken) {
         if (this.usersCache.has(email)) return this.usersCache.get(email);
         const r = await fetch(`${this.WORKER_URL}/users`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: 'Bearer ' + idToken } : {}) },
             body: JSON.stringify({ email })
         });
         if (!r.ok) {
@@ -351,8 +411,23 @@ class AuthService {
         try { return !!(await this.fetchUserData(email)); } catch { return false; }
     }
 
-    async registerActiveSession(userData) {
+    // Com sid: renova. Sem sid (ou sid vencido): registra; com token do Firebase o servidor devolve um sid novo.
+    // O corpo antigo continua indo junto para funcionar com o worker antigo durante a troca.
+    async registerActiveSession(userData, idToken) {
         try {
+            if (this._sid() && !idToken) {
+                // home e iframes dividem o sessionStorage: uma renovação a cada 4 min basta para todos
+                if (Date.now() - Number(sessionStorage.getItem('sicgm_sid_renovado_em') || 0) < 4 * 60 * 1000) return true;
+                const ren = await fetch(`${this.WORKER_URL}/sessions/renew`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: userData.email })
+                });
+                if (ren.ok) sessionStorage.setItem('sicgm_sid_renovado_em', String(Date.now()));
+                if (ren.status !== 401 && ren.status !== 404) return ren.ok;
+                this._setSid(null);
+            }
+            if (!idToken) idToken = await this._tokenFirebase();
             const perfis = Array.isArray(userData.perfis) && userData.perfis.length > 0
                 ? userData.perfis
                 : (userData.perfil ? [{ perfil: userData.perfil, departamentos: [] }] : []);
@@ -366,9 +441,12 @@ class AuthService {
                     matricula: userData.matricula,
                     perfil: userData.perfil || perfis[0]?.perfil,
                     perfis,
-                    exp: Date.now() + this.SESSION_DURATION
+                    exp: Date.now() + this.SESSION_DURATION,
+                    ...(idToken ? { idToken } : {})
                 })
             });
+            const d = await r.json().catch(() => ({}));
+            if (d.sid) { this._setSid(d.sid); sessionStorage.setItem('sicgm_sid_renovado_em', String(Date.now())); }
             return r.ok;
         } catch { return false; }
     }

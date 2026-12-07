@@ -12,18 +12,6 @@ if (document.getElementById('contagemForm')) {
     const API_URL_CONTAGEM = 'https://fancy-unit-799b.alefe-gomes-72f.workers.dev';
     
     // ============================================
-    // FUNÇÃO PARA OBTER DATA NO FUSO BRASIL (UTC-3)
-    // ============================================
-    
-    function getDataBrasil() {
-        const agora = new Date();
-        const offsetBrasil = -3;
-        const horaUTC = agora.getTime() + (agora.getTimezoneOffset() * 60000);
-        const dataBrasil = new Date(horaUTC + (offsetBrasil * 3600000));
-        return dataBrasil.toISOString().split('T')[0];
-    }
-    
-    // ============================================
     // VARIÁVEIS GLOBAIS
     // ============================================
     
@@ -42,142 +30,7 @@ if (document.getElementById('contagemForm')) {
     const dataFormatada = getDataBrasil();
     if (dataInput) dataInput.value = dataFormatada;
     
-    // ============================================
-    // 🔥 FUNÇÃO PARA VOLTAR PARA HOME (CORRIGIDA)
-    // ============================================
 
-    function redirecionarParaHome() {
-        console.log('🏠 Redirecionando para home...');
-        
-        try {
-            // 🔥 USAR authService EM VEZ DA SESSÃO ANTIGA
-            let perfil = 'GESTAO';
-            
-            if (typeof authService !== 'undefined' && authService) {
-                const user = authService.getUserData();
-                if (user && user.perfil) {
-                    perfil = user.perfil;
-                }
-            }
-            
-            console.log(`📝 Perfil detectado: ${perfil}`);
-            
-            const homeMap = {
-                'OPERACIONAL': '../home-operacional.html',
-                'GESTAO': '../home-gestao.html',
-                'VISUALIZACAO': '../home-visualizacao.html'
-            };
-            
-            const homePage = homeMap[perfil] || '../home-gestao.html';
-            
-            console.log(`🔀 Navegando para: ${homePage}`);
-            window.location.href = homePage;
-            
-        } catch (error) {
-            console.error('❌ Erro ao redirecionar:', error);
-            window.location.href = '../home-gestao.html';
-        }
-    }
-
-    // ============================================
-    // 🔥 CARREGAR DADOS DO USUÁRIO (NOVA VERSÃO)
-    // ============================================
-
-    function carregarDadosUsuarioSessao() {
-        try {
-            // 🔥 USAR authService EM VEZ DA SESSÃO ANTIGA
-            if (typeof authService === 'undefined' || !authService) {
-                console.warn('⚠️ authService não disponível, tentando fallback...');
-                return carregarColaboradoresArquivo();
-            }
-
-            if (!authService.isLoggedIn()) {
-                console.warn('⚠️ Usuário não logado, tentando fallback...');
-                return carregarColaboradoresArquivo();
-            }
-
-            const user = authService.getUserData();
-            if (!user) {
-                console.warn('⚠️ Dados do usuário não encontrados, tentando fallback...');
-                return carregarColaboradoresArquivo();
-            }
-
-            // Preencher campos com os dados do usuário
-            document.getElementById('nome').value = user.nome || '';
-            document.getElementById('matricula').value = user.matricula || '';
-            
-            console.log('✅ Dados do usuário carregados do authService:', user.nome);
-            return true;
-
-        } catch (error) {
-            console.error('❌ Erro ao carregar dados da sessão:', error);
-            return carregarColaboradoresArquivo();
-        }
-    }
-
-    // ============================================
-    // FUNÇÃO DE FALLBACK (MANTIDA PARA COMPATIBILIDADE)
-    // ============================================
-
-    async function carregarColaboradoresArquivo() {
-        try {
-            const response = await fetch('../data/colaboradores.txt');
-            
-            if (!response.ok) {
-                throw new Error('Arquivo de colaboradores não encontrado');
-            }
-            
-            const texto = await response.text();
-            const linhas = texto.trim().split('\n');
-            
-            let usuarioEncontrado = null;
-            
-            for (let i = 0; i < linhas.length; i++) {
-                const linha = linhas[i].trim();
-                if (linha) {
-                    if (linha.startsWith('*')) {
-                        const partes = linha.replace('*', '').trim().split('\t');
-                        if (partes.length >= 2) {
-                            usuarioEncontrado = {
-                                matricula: partes[0].trim(),
-                                nome: partes[1].trim()
-                            };
-                            break;
-                        }
-                    }
-                }
-            }
-            
-            if (!usuarioEncontrado && linhas.length > 0) {
-                const primeiraLinha = linhas[0].trim().replace('*', '').trim();
-                const partes = primeiraLinha.split('\t');
-                if (partes.length >= 2) {
-                    usuarioEncontrado = {
-                        matricula: partes[0].trim(),
-                        nome: partes[1].trim()
-                    };
-                }
-            }
-            
-            if (usuarioEncontrado) {
-                document.getElementById('nome').value = usuarioEncontrado.nome;
-                document.getElementById('matricula').value = usuarioEncontrado.matricula;
-                console.log('✅ Dados do usuário carregados do arquivo (fallback):', usuarioEncontrado.nome);
-                return true;
-            } else {
-                document.getElementById('nome').removeAttribute('readonly');
-                document.getElementById('matricula').removeAttribute('readonly');
-                console.warn('⚠️ Nenhum colaborador encontrado. Campos liberados para edição.');
-                return false;
-            }
-            
-        } catch (error) {
-            console.error('❌ Erro ao carregar colaboradores:', error);
-            document.getElementById('nome').removeAttribute('readonly');
-            document.getElementById('matricula').removeAttribute('readonly');
-            return false;
-        }
-    }
     
     // ============================================
     // CARREGAR MATERIAIS DO ARQUIVO contagem-dmpc.txt
@@ -481,16 +334,6 @@ if (document.getElementById('contagemForm')) {
     }
     
     // ============================================
-    // FORMATAR DATA
-    // ============================================
-    
-    function formatarData(dataString) {
-        if (!dataString) return '';
-        const data = new Date(dataString + 'T00:00:00');
-        return data.toLocaleDateString('pt-BR');
-    }
-    
-    // ============================================
     // FUNÇÕES DE FILTRO
     // ============================================
     
@@ -574,92 +417,6 @@ if (document.getElementById('contagemForm')) {
         const qtdAnterior = parseFloat(qtdAnteriorInput?.value) || 0;
         
         return qtdAtual !== qtdAnterior;
-    }
-    
-    // ============================================
-    // TOAST DE NOTIFICAÇÃO
-    // ============================================
-    
-    function mostrarToast(mensagem, tipo) {
-        const toastExistente = document.querySelector('.toast-notificacao');
-        if (toastExistente) {
-            toastExistente.remove();
-        }
-        
-        const toast = document.createElement('div');
-        toast.className = `toast-notificacao toast-${tipo}`;
-        toast.innerHTML = mensagem;
-        
-        Object.assign(toast.style, {
-            position: 'fixed',
-            top: '20px',
-            right: '20px',
-            padding: '15px 25px',
-            borderRadius: '8px',
-            fontSize: '14px',
-            fontWeight: '500',
-            zIndex: '9999',
-            maxWidth: '400px',
-            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.2)',
-            transform: 'translateX(120%)',
-            transition: 'transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            backdropFilter: 'blur(10px)'
-        });
-        
-        const cores = {
-            sucesso: {
-                background: 'linear-gradient(135deg, #48bb78, #38a169)',
-                color: '#ffffff',
-                borderColor: '#48bb78'
-            },
-            erro: {
-                background: 'linear-gradient(135deg, #fc8181, #e53e3e)',
-                color: '#ffffff',
-                borderColor: '#fc8181'
-            },
-            info: {
-                background: 'linear-gradient(135deg, #63b3ed, #4299e1)',
-                color: '#ffffff',
-                borderColor: '#63b3ed'
-            },
-            aviso: {
-                background: 'linear-gradient(135deg, #f6ad55, #ed8936)',
-                color: '#ffffff',
-                borderColor: '#f6ad55'
-            }
-        };
-        
-        const cor = cores[tipo] || cores.info;
-        toast.style.background = cor.background;
-        toast.style.color = cor.color;
-        toast.style.borderColor = cor.borderColor;
-        
-        document.body.appendChild(toast);
-        
-        toast.offsetHeight;
-        toast.style.transform = 'translateX(0)';
-        
-        setTimeout(() => {
-            toast.style.transform = 'translateX(120%)';
-            setTimeout(() => {
-                if (toast.parentNode) {
-                    toast.remove();
-                }
-            }, 400);
-        }, 4000);
-        
-        toast.addEventListener('click', () => {
-            toast.style.transform = 'translateX(120%)';
-            setTimeout(() => {
-                if (toast.parentNode) {
-                    toast.remove();
-                }
-            }, 400);
-        });
     }
     
     // ============================================
@@ -1005,18 +762,14 @@ if (document.getElementById('contagemForm')) {
     // EXPOR FUNÇÕES GLOBAIS
     // ============================================
     
-    window.redirecionarParaHome = redirecionarParaHome;
     window.aplicarFiltro = aplicarFiltro;
     window.limparFiltro = limparFiltro;
     window.calcularDiferenca = calcularDiferenca;
-    window.mostrarToast = mostrarToast;
-    window.formatarData = formatarData;
     
     // ============================================
     // INICIALIZAR
     // ============================================
     
-    carregarDadosUsuarioSessao();
     carregarMateriaisDMPC();
     
 } // FIM DO if (document.getElementById('contagemForm'))

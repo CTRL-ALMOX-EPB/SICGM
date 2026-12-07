@@ -6,7 +6,6 @@
 .kpi-card.status-analise .kpi-value { color: #ff9800; }
 .kpi-card.status-aprovado .kpi-value { color: #28a745; }
 .kpi-card.status-reprovado .kpi-value { color: #dc3545; }
-.kpi-card.status-total .kpi-value { color: #3d8bfd; }
 
 /* Badges de status */
 .badge-status { font-size: 10px; padding: 2px 10px; border-radius: 12px; font-weight: 500; display: inline-block; white-space: nowrap; }

@@ -81,20 +81,20 @@ function getSessao() {
     
     if (typeof authService === 'undefined' || !authService) {
         console.error('❌ authService não disponível');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
     if (!authService.isLoggedIn()) {
         console.error('❌ Usuário não logado');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
     const user = authService.getUserData();
     if (!user) {
         console.error('❌ Dados do usuário não encontrados');
-        window.location.href = '../login.html';
+        CONFIG.irParaLogin();
         return null;
     }
 
@@ -107,21 +107,6 @@ function getSessao() {
     };
 }
 
-function redirecionarParaHome() {
-    const sessao = getSessao();
-    if (sessao) {
-        const homeMap = {
-            'OPERACIONAL': '../home-operacional.html',
-            'GESTAO': '../home-gestao.html',
-            'VISUALIZACAO': '../home-visualizacao.html'
-        };
-        const homePage = homeMap[sessao.perfil] || '../index.html';
-        console.log('🏠 Redirecionando para:', homePage);
-        voltarNaAbaAtual(homePage, 'Início');
-    } else {
-        voltarNaAbaAtual('../index.html', 'Início');
-    }
-}
 
 // ============================================
 // BUSCA DE DADOS
@@ -290,7 +275,6 @@ window.API_URL = API_URL;
 window.mostrarToast = mostrarToast;
 window.formatarData = formatarData;
 window.getSessao = getSessao;
-window.redirecionarParaHome = redirecionarParaHome;
 window.buscarTodosRegistros = buscarTodosRegistros;
 window.buscarRegistroComItens = buscarRegistroComItens;
 window.agruparItensPorCodigo = agruparItensPorCodigo;
@@ -299,3 +283,98 @@ window.navegarParaAba = navegarParaAba;
 window.voltarNaAbaAtual = voltarNaAbaAtual;
 
 console.log('✅ dashboards-common.js inicializado!');
+
+// ============================================
+// FILTRO POR MÊS E FORMATAÇÃO (iguais nos 4 dashboards de controle)
+// Usam dadosCompletos, mesSelecionado e aplicarFiltros() de cada tela
+// ============================================
+
+function criarMeses() {
+    const container = document.getElementById('mesesContainer');
+    if (!container) return;
+    
+    const mesesSet = new Set();
+    dadosCompletos.forEach(item => {
+        const mes = getMesAno(item.data_programacao);
+        if (mes) mesesSet.add(mes);
+    });
+    
+    const meses = Array.from(mesesSet).sort();
+    
+    if (meses.length === 0) {
+        container.innerHTML = `<span style="font-size: 12px; color: #A0AEC0;">Nenhum mês disponível</span>`;
+        return;
+    }
+    
+    let html = `
+        <button class="btn-mes active" data-mes="todos" onclick="filtrarPorMes('todos')" style="padding: 4px 12px; border: 2px solid #E2E8F0; border-radius: 6px; background: #ED8936; color: white; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s; border-color: #ED8936;">
+            📅 Todos
+        </button>
+    `;
+    
+    meses.forEach(mes => {
+        const label = formatarMesAno(mes);
+        html += `
+            <button class="btn-mes" data-mes="${mes}" onclick="filtrarPorMes('${mes}')" style="padding: 4px 12px; border: 2px solid #E2E8F0; border-radius: 6px; background: #F7FAFC; color: #4A5568; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                📅 ${label}
+            </button>
+        `;
+    });
+    
+    container.innerHTML = html;
+    container.style.display = 'flex';
+    container.style.gap = '8px';
+    container.style.flexWrap = 'wrap';
+    container.style.padding = '10px 0';
+    container.style.marginBottom = '15px';
+}
+
+function filtrarPorMes(mes) {
+    mesSelecionado = mes === 'todos' ? null : mes;
+    
+    document.querySelectorAll('.btn-mes').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mes === mes);
+        if (btn.dataset.mes === mes) {
+            btn.style.background = '#ED8936';
+            btn.style.color = 'white';
+            btn.style.borderColor = '#ED8936';
+        } else {
+            btn.style.background = '#F7FAFC';
+            btn.style.color = '#4A5568';
+            btn.style.borderColor = '#E2E8F0';
+        }
+    });
+    
+    aplicarFiltros();
+}
+
+function getMesAno(dataString) {
+    if (!dataString) return null;
+    try {
+        const data = new Date(dataString);
+        return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`;
+    } catch {
+        return null;
+    }
+}
+
+function formatarObraParaExibicao(obra) {
+    if (!obra) return '';
+    let limpo = obra.trim().replace(/[^0-9]/g, '');
+    if (limpo.length !== 10) return obra;
+    return limpo.substring(0, 3) + '-' + 
+           limpo.substring(3, 5) + '-' + 
+           limpo.substring(5, 10);
+}
+
+function formatarMesAno(mesAno) {
+    if (!mesAno) return '';
+    const [ano, mes] = mesAno.split('-');
+    const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    return `${meses[parseInt(mes) - 1]} ${ano}`;
+}
+
+function formatarValor(valor) {
+    if (!valor || valor === 0) return 'R$ 0,00';
+    return 'R$ ' + valor.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
