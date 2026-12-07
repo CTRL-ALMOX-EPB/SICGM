@@ -1,7 +1,7 @@
 // ============================================
 // DASHBOARD PENDÊNCIA DE REQUISIÇÃO - v13
-// + FILTRO POR dsc_status (programacao_siago.txt): obras com status bloqueado
-//   são REMOVIDAS do sistema inteiro (KPIs, lista, gráficos, detalhes, Excel).
+// + FILTRO POR dsc_status (programacao_siago.txt): só ficam obras com status da lista STATUS_PERMITIDOS;
+//   as demais são REMOVIDAS do sistema inteiro (KPIs, lista, gráficos, detalhes, Excel).
 //   Lista de obras bloqueadas é logada no console.
 // + NOVA FONTE: MGM_online (D1 controles, rota /api/mgm-online-completo) combinada com devolucao_compilada
 //   (obra|data|código|qtd_aplicada; mesma obra+mesma data nas 2 fontes = aviso no console)
@@ -30,18 +30,17 @@ const PRIORIDADE_CONFLITO = 'devolucao_compilada';
 const URL_POSICAO_ESTOQUE = 'https://sicgm-sita.alefe-gomes-72f.workers.dev/api/proxy/posicao-estoque';
 
 // ============================================
-// 🚫 STATUS BLOQUEADOS (coluna dsc_status do programacao_siago.txt)
-// Obras com QUALQUER linha contendo um destes dsc_status são REMOVIDAS do sistema.
-// Comparação: MATCH EXATO (após .trim()), case-sensitive.
+// ✅ STATUS PERMITIDOS (coluna dsc_status do programacao_siago.txt) — chamado CHM-2026-000026
+// Só aparecem obras com um destes status; qualquer outro (ou sem status) é REMOVIDO do sistema.
+// Comparação: MATCH EXATO (após .trim()).
 // ============================================
-const STATUS_BLOQUEADOS = [
-    '17-ENCERRAMENTO:ENCERRAMENTO TÉCNICO',
-    '43-ENCERRAMENTO:FISCALIZAÇÃO APROVADA',
-    '999-INDEFERIDA',
-    '39-ORÇAMENTO:ENVIADO P/CLIENTE',
-    '19-ORÇAMENTO:APROVADO PELO CLIENTE',
-    '14-ORÇAMENTO:APROVADO INTERNAMENTE',
-    '28-PLANEJAMENTO:TOMADA DE PREÇO FINALIZADA'
+const STATUS_PERMITIDOS = [
+    '44-CONSTRUÇÃO:CONCLUSÃO FÍSICA',
+    '45-ENCERRAMENTO:FISCALIZAÇÃO REPROVADA',
+    '21-CONSTRUÇÃO:SUSPENSÃO DA OBRA',
+    '50-CONSTRUÇÃO:INÍCIO FÍSICO',
+    '15-CONSTRUÇÃO:ABERTURA CONTÁBIL',
+    '59-CONSTRUÇÃO:PARALISAÇÃO DA OBRA'
 ];
 
 // ============================================
@@ -574,9 +573,9 @@ function consolidarPorObra(mgmMap, previstoMap) {
 
 function parsearProgramacaoSiago(texto) {
     console.log('🔄 Parseando programacao_siago.txt...');
-    const linhas = texto.trim().split(/\r?\n/);
+    const linhas = lerTsvSiago(texto);
     if (linhas.length < 2) return {};
-    const cabecalho = linhas[0].split('\t').map(h => h.trim());
+    const cabecalho = linhas[0].map(h => h.trim());
     const idx = {
         num_obra: cabecalho.indexOf('num_obra'),
         etapa: cabecalho.indexOf('etapa'),
@@ -598,13 +597,10 @@ function parsearProgramacaoSiago(texto) {
     const statusPorObra = {};
     // 🆕 detalhes para o log
     const detalhesBloqueio = [];
-    // 🆕 Set de valores bloqueados (match exato, após trim)
-    const setBloqueados = new Set(STATUS_BLOQUEADOS);
+    const setPermitidos = new Set(STATUS_PERMITIDOS);
 
     for (let i = 1; i < linhas.length; i++) {
-        const linha = linhas[i];
-        if (!linha.trim()) continue;
-        const partes = linha.split('\t');
+        const partes = linhas[i];
         const numObra = (partes[idx.num_obra] || '').trim();
         if (!numObra) continue;
         const obraNorm = normalizarObra(numObra);
@@ -639,16 +635,15 @@ function parsearProgramacaoSiago(texto) {
         // 🆕 Captura o dsc_status desta linha e verifica bloqueio (MATCH EXATO)
         if (idx.dsc_status >= 0) {
             const dscStatusLinha = (partes[idx.dsc_status] || '').trim();
-            if (dscStatusLinha) {
-                if (!statusPorObra[obraNorm]) statusPorObra[obraNorm] = new Set();
-                statusPorObra[obraNorm].add(dscStatusLinha);
-
-                if (setBloqueados.has(dscStatusLinha)) {
+            if (!statusPorObra[obraNorm]) statusPorObra[obraNorm] = new Set();
+            if (dscStatusLinha) statusPorObra[obraNorm].add(dscStatusLinha);
+            {   // log por linha fora da lista
+                if (!setPermitidos.has(dscStatusLinha)) {
                     detalhesBloqueio.push({
                         obra: obraNorm,
                         obraFormatada: formatarObra(obraNorm),
                         etapa: etapaNum,
-                        dsc_status: dscStatusLinha,
+                        dsc_status: dscStatusLinha || '(sem status)',
                         dth_programacao_inicial: dth
                     });
                 }
@@ -673,19 +668,19 @@ function parsearProgramacaoSiago(texto) {
         info.etapas_reprovadas = reprovadas;
     });
 
-    // 🆕 Constrói o Set global de obras bloqueadas (basta UMA linha com status bloqueado)
-    obrasBloqueadasPorStatus = new Set(
+    // Obra só fica se tiver status permitido; sem status ou com outro status sai
+    obrasBloqueadasPorStatus = idx.dsc_status < 0 ? new Set() : new Set(
         Object.keys(statusPorObra).filter(obra =>
-            [...statusPorObra[obra]].some(s => setBloqueados.has(s))
+            ![...statusPorObra[obra]].some(s => setPermitidos.has(s))
         )
     );
     _detalhesObrasBloqueadas = detalhesBloqueio;
 
     // 🆕 Log no console — lista das obras bloqueadas
     if (obrasBloqueadasPorStatus.size > 0) {
-        console.group(`🚫 ${obrasBloqueadasPorStatus.size} obra(s) BLOQUEADA(S) por dsc_status indesejado`);
-        console.warn('Status bloqueados (match exato):');
-        STATUS_BLOQUEADOS.forEach(s => console.warn(`   • "${s}"`));
+        console.group(`🚫 ${obrasBloqueadasPorStatus.size} obra(s) BLOQUEADA(S): dsc_status fora da lista permitida`);
+        console.warn('Status permitidos (match exato):');
+        STATUS_PERMITIDOS.forEach(s => console.warn(`   • "${s}"`));
         console.log('Obras removidas do sistema:', [...obrasBloqueadasPorStatus].map(formatarObra));
 
         // Agrupa por obra para o resumo
@@ -719,7 +714,7 @@ function parsearProgramacaoSiago(texto) {
         console.groupEnd();
         console.groupEnd();
     } else {
-        console.log('✅ Nenhuma obra com dsc_status bloqueado encontrada');
+        console.log('✅ Todas as obras têm dsc_status permitido');
     }
 
     console.log(`✅ ${Object.keys(etapasPorObra).length} obras com programação Siago` +

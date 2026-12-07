@@ -124,3 +124,30 @@ function formatarData(dataString) {
     const data = new Date(dataString + 'T00:00:00');
     return data.toLocaleDateString('pt-BR');
 }
+
+// Arquivos do Siago (programacao_siago.txt): texto entre aspas pode ter TAB e quebra de linha
+// Lê TSV do Siago: campo entre aspas pode ter TAB e quebra de linha; "" dentro das aspas = uma aspa
+function lerTsvSiago(texto) {
+    const linhas = []; let linha = [], campo = '', aspas = false, i = 0;
+    const s = String(texto || '').replace(/^\uFEFF/, '');
+    while (i < s.length) {
+        const c = s[i];
+        if (aspas) {
+            if (c === '"' && s[i + 1] === '"') { campo += '"'; i += 2; continue; }
+            if (c === '"') { aspas = false; i++; continue; }
+            campo += c; i++; continue;
+        }
+        if (c === '"' && campo === '') { aspas = true; i++; continue; }
+        if (c === '\t') { linha.push(campo); campo = ''; i++; continue; }
+        if (c === '\n' || c === '\r') {
+            if (c === '\r' && s[i + 1] === '\n') i++;
+            linha.push(campo); campo = '';
+            if (linha.length > 1 || linha[0] !== '') linhas.push(linha);
+            linha = []; i++; continue;
+        }
+        campo += c; i++;
+    }
+    if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+    return linhas;
+}
+window.lerTsvSiago = lerTsvSiago;

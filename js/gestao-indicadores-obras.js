@@ -270,16 +270,16 @@ function processarProgramacaoCompleta(texto) {
     
     if (!texto) return;
     
-    var linhas = texto.trim().split('\n');
+    var linhas = lerTsvSiago(texto);
     if (linhas.length < 2) return;
     
-    var cabecalho = linhas[0].split('\t').map(function(h) { return h.trim().toLowerCase(); });
+    var cabecalho = linhas[0].map(function(h) { return h.trim().toLowerCase(); });
     var idxObra = cabecalho.indexOf('num_obra');
     var idxStatus = cabecalho.indexOf('dsc_status');
     var idxEtapas = cabecalho.indexOf('total_etapas');
     
     for (var i = 1; i < linhas.length; i++) {
-        var partes = linhas[i].trim().split('\t');
+        var partes = linhas[i];
         if (partes.length < Math.max(idxObra, idxStatus) + 1) continue;
         
         var obraOriginal = partes[idxObra]?.trim() || '';
@@ -320,10 +320,10 @@ function processarProgramacao(texto) {
     
     if (!texto) return;
     
-    var linhas = texto.trim().split('\n');
+    var linhas = lerTsvSiago(texto);
     if (linhas.length < 2) return;
     
-    var cabecalho = linhas[0].split('\t').map(function(h) { return h.trim().toLowerCase(); });
+    var cabecalho = linhas[0].map(function(h) { return h.trim().toLowerCase(); });
     var idxObra = cabecalho.indexOf('num_obra');
     var idxData = cabecalho.indexOf('dth_programacao_inicial');
     var idxStatus = cabecalho.indexOf('dsc_status');
@@ -333,7 +333,7 @@ function processarProgramacao(texto) {
     var obrasMap = new Map();
     
     for (var i = 1; i < linhas.length; i++) {
-        var partes = linhas[i].trim().split('\t');
+        var partes = linhas[i];
         if (partes.length < Math.max(idxObra, idxData) + 1) continue;
         
         var obraOriginal = partes[idxObra]?.trim() || '';

@@ -117,15 +117,15 @@ async function carregarProgramacaoSiago() {
 function processarDadosProgramacao(texto) {
     console.log('🔄 Processando dados de programação...');
     
-    const linhas = texto.trim().split('\n');
-    
+    const linhas = lerTsvSiago(texto);
+
     if (linhas.length < 2) {
         console.warn('⚠️ Arquivo vazio ou com apenas cabeçalho');
         return { dados: {}, etapas: {} };
     }
     
     // Parse do cabeçalho
-    const cabecalho = linhas[0].split('\t').map(h => h.trim().toLowerCase());
+    const cabecalho = linhas[0].map(h => h.trim().toLowerCase());
     console.log(`📋 Cabeçalho: ${cabecalho.length} colunas`);
     
     // Mapear índices das colunas que nos interessam
@@ -152,10 +152,7 @@ function processarDadosProgramacao(texto) {
     let duplicadasIgnoradas = 0;
     
     for (let i = 1; i < linhas.length; i++) {
-        const linha = linhas[i].trim();
-        if (!linha) continue;
-        
-        const partes = linha.split('\t');
+        const partes = linhas[i];
         if (partes.length < 3) continue;
         
         const numObraOriginal = partes[idxNumObra]?.trim() || '';
