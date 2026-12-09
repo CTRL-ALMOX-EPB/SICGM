@@ -70,7 +70,6 @@
                         <span class="user-matricula" id="userMatricula">Matrícula: ---</span>
                     </div>
                 </div>
-                <button class="btn-voltar-home" onclick="voltarParaPainel()">⬅ Voltar ao Painel</button>
 
                 <div id="btnImportarExcelContainer" style="display: none;">
                     <input type="file" id="inputArquivoExcel" accept=".xlsx,.xls,.csv" style="display: none;" onchange="handleArquivoExcel(event)">
@@ -117,7 +116,7 @@
                     <div class="form-row">
                         <div class="form-group">
                             <label for="formSeparadorMGM">👤 Separador</label>
-                            <input type="text" id="formSeparadorMGM" placeholder="Nome do separador">
+                            <select id="formSeparadorMGM"></select>
                         </div>
                         <div class="form-group">
                             <label for="formDataSeparacaoMGM">📅 Data de Separação</label>
@@ -196,27 +195,7 @@
                     <div class="form-row">
                         <div class="form-group">
                             <label for="formSeparador">👤 Separador</label>
-                            <select id="formSeparador">
-                                <option value="">Selecione...</option>
-                                <option value="GABRIEL">GABRIEL</option>
-                                <option value="GUSTAVO">GUSTAVO</option>
-                                <option value="MARCOS">MARCOS</option>
-                                <option value="VALMIR R.">VALMIR R.</option>
-                                <option value="VALMIR S.">VALMIR S.</option>
-                                <option value="KHARLOS">KHARLOS</option>
-                                <option value="ERICK V.">ERICK V.</option>
-                                <option value="ERIQUE L.">ERIQUE L.</option>
-                                <option value="ARLINDO">ARLINDO</option>
-                                <option value="NÃO PREENCHIDO">NÃO PREENCHIDO</option>
-                                <option value="MATHEUS">MATHEUS</option>
-                                <option value="NÃO SEPARADA">NÃO SEPARADA</option>
-                                <option value="JOHN">JOHN</option>
-                                <option value="JEFFERSON">JEFFERSON</option>
-                                <option value="LUIZ G.">LUIZ G.</option>
-                                <option value="CARLOS A.">CARLOS A.</option>
-                                <option value="TRAJANO">TRAJANO</option>
-                                <option value="GILZARTE">GILZARTE</option>
-                            </select>
+                            <select id="formSeparador"></select>
                         </div>
                         <div class="form-group">
                             <label for="formDataSeparacaoFarol">📅 Data de Separação</label>
@@ -456,7 +435,6 @@
                 <div class="modal-actions">
                     <button type="button" class="btn-salvar" onclick="salvarControle()">💾 Salvar</button>
                     <button type="button" class="btn-finalizar" onclick="finalizarControle()">✅ Finalizar</button>
-                    <button type="button" class="btn-cancelar" onclick="voltarParaPainel()">✕ Cancelar</button>
                 </div>
             </div>
         </form>

@@ -190,6 +190,79 @@ window.normalizarEncarregadoLegado = normalizarEncarregadoLegado;
 window.configurarEspelhamentoEncarregados = configurarEspelhamentoEncarregados;
 
 // ============================================
+// BASE UNIFICADA DE SEPARADORES
+// nome | matricula | cargo   (valor gravado = nome completo)
+// ============================================
+
+const SEPARADORES = [
+    { nome: 'ARLINDO RODRIGUES DE ARAUJO', matricula: '170419', cargo: 'ALMOXARIFE' },
+    { nome: 'CARLOS ALEXANDRE DOS SANTOS', matricula: '171342', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'ERICK VINICIUS DE MELO LIMA', matricula: '171223', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'GILZARTE ALVES BATISTA', matricula: '171269', cargo: 'ASSISTENTE DE ALMOXARIFADO' },
+    { nome: 'JEFFERSON DE OLIVEIRA RODRIGUES', matricula: '170686', cargo: 'ALMOXARIFE' },
+    { nome: 'JOHN ENDERSON VIEIRA DE ALBUQUERQUE', matricula: '171164', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'JOSE TRAJANO DA SILVA', matricula: '171350', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'MARCOS DA SILVA SANTOS', matricula: '170890', cargo: 'ASSISTENTE DE ALMOXARIFADO' },
+    { nome: 'MATHEUS LIMA MACHADO', matricula: '171208', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'MIKAEL PEREIRA DA SILVA', matricula: '171398', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'VALMIR RODRIGUES DA COSTA', matricula: '170943', cargo: 'AUXILIAR DE ALMOXARIFADO' },
+    { nome: 'VALMIR SEVERINO DE LIMA SANTOS', matricula: '170342', cargo: 'ASSISTENTE DE ALMOXARIFADO' },
+    { nome: 'WANDER MARQUES DO NASCIMENTO', matricula: '171374', cargo: 'AUXILIAR DE ALMOXARIFADO' }
+];
+
+// Valores que não são pessoas, mas já eram usados nos controles
+const SEPARADORES_ESPECIAIS = ['NÃO PREENCHIDO', 'NÃO SEPARADA'];
+
+// Valores legados (nomes curtos antigos) → nome canônico da base
+const MAPA_SEPARADOR_LEGADO = {
+    'ARLINDO': 'ARLINDO RODRIGUES DE ARAUJO',
+    'CARLOS A.': 'CARLOS ALEXANDRE DOS SANTOS',
+    'ERICK V.': 'ERICK VINICIUS DE MELO LIMA',
+    'GILZARTE': 'GILZARTE ALVES BATISTA',
+    'JEFFERSON': 'JEFFERSON DE OLIVEIRA RODRIGUES',
+    'JOHN': 'JOHN ENDERSON VIEIRA DE ALBUQUERQUE',
+    'TRAJANO': 'JOSE TRAJANO DA SILVA',
+    'MARCOS': 'MARCOS DA SILVA SANTOS',
+    'MATHEUS': 'MATHEUS LIMA MACHADO',
+    'VALMIR R.': 'VALMIR RODRIGUES DA COSTA',
+    'VALMIR S.': 'VALMIR SEVERINO DE LIMA SANTOS'
+};
+
+function normalizarSeparadorLegado(valor) {
+    const s = String(valor || '').trim();
+    if (!s) return '';
+    const chave = s.toUpperCase();
+    const exato = SEPARADORES.find(x => x.nome === chave);
+    return exato ? exato.nome : (MAPA_SEPARADOR_LEGADO[chave] || s);
+}
+
+function getDadosSeparador(nomeOuMatricula) {
+    const s = String(nomeOuMatricula || '').trim().toUpperCase();
+    return s ? SEPARADORES.find(x => x.nome === s || x.matricula === s) || null : null;
+}
+
+// Só a base (e os 2 valores especiais): nome antigo sem correspondência fica em branco
+function gerarOptionsSeparadores(valorSelecionado = '') {
+    const sel = normalizarSeparadorLegado(valorSelecionado).toUpperCase();
+    let html = '<option value="">Selecione...</option>';
+    SEPARADORES.forEach(x => {
+        html += `<option value="${x.nome}" data-matricula="${x.matricula}" data-cargo="${x.cargo}"${x.nome === sel ? ' selected' : ''}>${x.nome} · Mat: ${x.matricula}</option>`;
+    });
+    SEPARADORES_ESPECIAIS.forEach(v => { html += `<option value="${v}"${v === sel ? ' selected' : ''}>${v}</option>`; });
+    return html;
+}
+
+function preencherSelectSeparadores(select, valorSelecionado = '') {
+    if (select) select.innerHTML = gerarOptionsSeparadores(valorSelecionado);
+}
+
+window.SEPARADORES = SEPARADORES;
+window.gerarOptionsSeparadores = gerarOptionsSeparadores;
+window.preencherSelectSeparadores = preencherSelectSeparadores;
+window.getDadosSeparador = getDadosSeparador;
+window.normalizarSeparadorLegado = normalizarSeparadorLegado;
+
+// ============================================
 // MAPEAMENTO DOS TIPOS
 // ============================================
 
@@ -2418,6 +2491,8 @@ async function carregarControleFormulario() {
             preencherSelectEncarregados(document.getElementById('formEncarregado'));
             preencherSelectEncarregados(document.getElementById('formEncarregadoMGM'));
             configurarEspelhamentoEncarregados();
+            preencherSelectSeparadores(document.getElementById('formSeparador'));
+            preencherSelectSeparadores(document.getElementById('formSeparadorMGM'));
         } catch (e) {
             console.warn('⚠️ Erro ao pré-preencher encarregados:', e);
         }
@@ -2482,7 +2557,7 @@ async function carregarControleFormulario() {
             
             if (formSetor) formSetor.value = data.setor || '';
             if (formDataRecebimento) formDataRecebimento.value = data.data_recebimento || '';
-            if (formSeparador) formSeparador.value = data.separador || '';
+            preencherSelectSeparadores(formSeparador, data.separador);
             if (formDataSeparacaoFarol) formDataSeparacaoFarol.value = data.data_separacao || '';
             if (formObraTeveSaida) formObraTeveSaida.value = data.obra_teve_saida || 'NÃO';
             if (formDataSaida) formDataSaida.value = data.data_saida || '';
@@ -2528,7 +2603,7 @@ async function carregarControleFormulario() {
             const formCaminhao = document.getElementById('formCaminhao');
             const formObservacaoMGM = document.getElementById('formObservacaoMGM');
             
-            if (formSeparadorMGM) formSeparadorMGM.value = data.separador || '';
+            preencherSelectSeparadores(formSeparadorMGM, data.separador);
             if (formDataSeparacaoMGM) formDataSeparacaoMGM.value = data.data_separacao || '';
             if (formEncarregadoMGM) {
                 const normalizado = normalizarEncarregadoLegado(data.encarregado || '');
@@ -3173,7 +3248,7 @@ async function _finalizarControleInterno() {
             
             if (erros === 0) {
                 mostrarToast(`✅ ${sucessos} finalizadas!`, 'sucesso');
-                setTimeout(() => voltarParaPainel(), 1500);
+                setTimeout(() => window.location.reload(), 1500); // fica no formulário, já como finalizado
             } else {
                 mostrarToast(`⚠️ ${sucessos} ok, ${erros} falhas`, 'erro');
             }
@@ -3320,7 +3395,7 @@ async function _finalizarControleInterno() {
             avisoContagem ? '⚠️ Finalizado com divergência de itens' : '✅ Finalizado!',
             avisoContagem ? 'aviso' : 'sucesso'
         );
-        setTimeout(() => voltarParaPainel(), avisoContagem ? 5000 : 1500);
+        setTimeout(() => window.location.reload(), avisoContagem ? 5000 : 1500); // fica no formulário, já como finalizado
     } catch (error) {
         console.error('❌ Erro ao finalizar:', error);
         mostrarToast('❌ ' + error.message, 'erro');
@@ -3593,7 +3668,7 @@ async function handleArquivoExcel(event) {
         
         setSe('formObra', cabecalho.obra);
         setSe('formDataProgramacao', cabecalho.data_programacao);
-        setSe('formSeparadorMGM', cabecalho.separador);
+        if (cabecalho.separador) preencherSelectSeparadores(document.getElementById('formSeparadorMGM'), cabecalho.separador);
         setSe('formDataSeparacaoMGM', cabecalho.data_separacao);
         if (cabecalho.encarregado) {
             const formEncarregadoMGM = document.getElementById('formEncarregadoMGM');
@@ -3668,6 +3743,8 @@ document.addEventListener('DOMContentLoaded', async function() {
             preencherSelectEncarregados(document.getElementById('formEncarregado'));
             preencherSelectEncarregados(document.getElementById('formEncarregadoMGM'));
             configurarEspelhamentoEncarregados();
+            preencherSelectSeparadores(document.getElementById('formSeparador'));
+            preencherSelectSeparadores(document.getElementById('formSeparadorMGM'));
         } catch (e) {
             console.warn('⚠️ Erro ao pré-preencher encarregados (não bloqueante):', e);
         }
