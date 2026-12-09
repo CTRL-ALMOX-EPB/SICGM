@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="../css/design-system.css">
     <link rel="stylesheet" href="../css/controles-dcmd.css">
     <link rel="stylesheet" href="../css/chamados.css">
+    <link rel="stylesheet" href="../css/banco-medidores.css">
 </head>
 <body>
     <button id="btnTopo" class="btn-navegacao btn-topo" onclick="irParaTopo()" title="Ir para o topo">
@@ -42,6 +43,9 @@
             </button>
             <button class="tipo-btn" data-tipo="mgm" onclick="selecionarTipo('mgm')">
                 📋 MGM Online
+            </button>
+            <button class="tipo-btn" data-tipo="medidores" onclick="selecionarTipo('medidores')">
+                ⚡ Banco de Medidores
             </button>
         </div>
 
@@ -108,6 +112,51 @@
             </div>
             <div class="paginacao-container" id="paginacao-container"></div>
         </div>
+
+        <!-- PAINEL BANCO DE MEDIDORES (aba "medidores"; as demais abas usam os blocos acima/abaixo) -->
+        <div id="painelMedidores" style="display:none">
+            <div class="filtros-container">
+                <div class="filtro-item"><label>🔢 Medidor</label><input id="bm-f-medidor" placeholder="Nº do medidor" oninput="BM.filtrar()"></div>
+                <div class="filtro-item"><label>🏷️ Código</label><input id="bm-f-codigo" placeholder="Ex: 42825" oninput="BM.filtrar()"></div>
+                <div class="filtro-item"><label>🏗️ Obra</label><input id="bm-f-obra" placeholder="Nº da obra" oninput="BM.filtrar()"></div>
+                <div class="filtro-item"><label>📅 Programação</label><input id="bm-f-prog" placeholder="DD/MM/AAAA" maxlength="10" oninput="mascararData(this);BM.filtrar()"></div>
+                <div class="filtro-item"><label>📌 Status</label><select id="bm-f-status" onchange="BM.filtrar()"><option value="">Todos</option></select></div>
+                <div class="filtro-acoes">
+                    <button class="btn-limpar-filtros" onclick="BM.limparFiltros()">✕ Limpar</button>
+                    <button class="btn-primary" onclick="BM.abrirModal()">➕ Novo Medidor</button>
+                    <button class="btn-primary btn-excel" onclick="BM.exportarExcel()">📥 Exportar Excel</button>
+                </div>
+                <div class="filtro-contador"><span id="bm-contador"></span></div>
+            </div>
+            <div class="tabela-wrap">
+                <table class="tabela-medidores">
+                    <thead><tr><th>Medidor</th><th>Situação</th><th>Código</th><th>Lacres</th><th>Caixa</th><th>Status</th><th>Obra</th><th>Programação</th><th>Observação</th><th></th></tr></thead>
+                    <tbody id="bm-corpo"></tbody>
+                </table>
+            </div>
+            <div class="bm-modal" id="bm-modal" hidden>
+                <form class="bm-modal-box" onsubmit="BM.salvar(event)">
+                    <h3 id="bm-titulo">Novo medidor</h3>
+                    <label>Medidor (único) <input id="bm-medidor" required></label>
+                    <div class="bm-linha">
+                        <label>Lacre 1 <input id="bm-lacre1" required placeholder="VR - 11881591"></label>
+                        <label>Lacre 2 <input id="bm-lacre2" required placeholder="VR - 11881596"></label>
+                    </div>
+                    <label>Caixa <input id="bm-caixa" required placeholder="CX - 1"></label>
+                    <label>Status <select id="bm-status"></select></label>
+                    <div class="bm-linha">
+                        <label>Obra (onde foi baixado) <input id="bm-obra" placeholder="001-26-01635"></label>
+                        <label>Programação da obra <input id="bm-prog" placeholder="DD/MM/AAAA" maxlength="10" oninput="mascararData(this)"></label>
+                    </div>
+                    <label>Observação <textarea id="bm-obs" rows="2"></textarea></label>
+                    <div class="bm-erro" id="bm-erro"></div>
+                    <div class="bm-botoes">
+                        <button type="button" class="btn-limpar-filtros" onclick="BM.fecharModal()">Cancelar</button>
+                        <button class="btn-primary">💾 Salvar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -123,6 +172,8 @@
 
     <script src="../js/iframe-nav.js"></script>
 
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="../js/banco-medidores.js"></script>
     <script src="../js/controles-dcmd.js"></script>
     <script src="../js/chamados.js" defer></script>
 

@@ -49,8 +49,24 @@ const TIPOS = {
         icon: '📋',
         endpoint: '/mgm-online',
         tabela: 'mgm_online'
+    },
+    // Aba com painel próprio (banco-medidores.js); sem endpoint por enquanto (protótipo local)
+    'medidores': {
+        label: 'Banco de Medidores',
+        icon: '⚡',
+        endpoint: null,
+        tabela: null
     }
 };
+
+// Mostra o painel do Banco de Medidores no lugar da lista padrão (e vice-versa)
+function alternarPainelMedidores(tipo) {
+    const m = tipo === 'medidores';
+    document.querySelectorAll('#filtrosContainer, .controles-list-container').forEach(el => el.style.display = m ? 'none' : '');
+    document.getElementById('painelMedidores').style.display = m ? '' : 'none';
+    if (m) BM.renderizar();
+    return m;
+}
 
 // ============================================
 // [FIX 2026-11-24] EXCLUSÃO LIBERADA PARA TODOS OS PERFIS
@@ -348,6 +364,8 @@ function selecionarTipo(tipo) {
     const url = new URL(window.location);
     url.searchParams.set('tipo', tipo);
     window.history.pushState({}, '', url);
+    document.querySelectorAll('.tipo-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tipo === tipo));
+    if (alternarPainelMedidores(tipo)) return;
     
     controlesCarregados = [];
     paginaAtual = 1;
@@ -941,6 +959,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     const btnNovo = document.getElementById('btnNovoControle');
     if (btnNovo) btnNovo.onclick = criarNovoControle;
     
+    if (alternarPainelMedidores(tipoAtual)) return;
     await carregarControles(1);
     
     window.addEventListener('scroll', controlarBotoesNavegacao);

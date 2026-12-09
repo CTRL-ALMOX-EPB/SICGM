@@ -1,0 +1,23 @@
+.btn-excel { background: #217346; }
+.btn-excel:hover { background: #185c37; }
+.tabela-wrap { background: #fff; border: 1px solid #e6ecf3; border-radius: 10px; overflow-x: auto; box-shadow: 0 2px 8px rgba(0,0,0,.04); }
+.tabela-medidores { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tabela-medidores th { background: #0f2a4a; color: #fff; text-align: left; padding: 10px 12px; white-space: nowrap; position: sticky; top: 0; }
+.tabela-medidores td { padding: 9px 12px; border-bottom: 1px solid #eef2f7; vertical-align: top; }
+.tabela-medidores tr:hover td { background: #f5f9ff; }
+.tabela-medidores .vazio { text-align: center; color: #6b7a8f; padding: 30px; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.badge-estoque { background: #dbeafe; color: #1e40af; }
+.badge-separado { background: #fef3c7; color: #92400e; }
+.badge-tramites { background: #d1fae5; color: #065f46; }
+.bm-acao { border: 0; background: none; cursor: pointer; font-size: 15px; padding: 2px 5px; }
+.bm-modal { position: fixed; inset: 0; background: rgba(15,42,74,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.bm-modal[hidden] { display: none; }
+.bm-modal-box { background: #fff; border-radius: 12px; padding: 22px; width: min(520px, 94vw); display: flex; flex-direction: column; gap: 10px; max-height: 92vh; overflow-y: auto; }
+.bm-modal-box h3 { margin: 0 0 4px; color: #1a2b4c; }
+.bm-modal-box label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #6b7a8f; flex: 1; }
+.bm-modal-box input, .bm-modal-box select, .bm-modal-box textarea { padding: 8px 10px; border: 1px solid #cfdcef; border-radius: 8px; font: inherit; font-size: 13px; color: #1a2b4c; }
+.bm-modal-box input[readonly] { background: #f4f7f9; }
+.bm-linha { display: flex; gap: 10px; }
+.bm-botoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.bm-erro { color: #dc3545; font-size: 12px; min-height: 14px; }
