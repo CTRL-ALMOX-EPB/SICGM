@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SITA — Programação</title>
+    <link rel="icon" href="../assets/img/favicon.ico">
     <link rel="stylesheet" href="../css/base.css">
     <link rel="stylesheet" href="../css/design-system.css">
     <link rel="stylesheet" href="../css/sita.css">
@@ -12,12 +13,10 @@
 <div class="sita-app">
     <div class="page-header">
         <div class="header-left">
-            <img src="../assests/img/logo-control.png" alt="Control" class="logo-empresa" onerror="this.style.display='none'">
+            <img src="../assets/img/logo-control.png" alt="Control" class="logo-empresa" onerror="this.style.display='none'">
             <h1>SITA <small>Programação de Obras</small></h1>
         </div>
         <div class="header-right">
-            <a href="#" onclick="abrirSubSita('esteira.html', 'SITA - Esteira'); return false;" class="btn-voltar-home">🚦 Esteira</a>
-            <a href="#" onclick="abrirSubSita('despacho.html', 'SITA - Despacho'); return false;" class="btn-voltar-home">📤 Despacho</a>
             <button class="btn-limpar-filtros" onclick="SitaIndex.abrirImportarLote()">📥 Importar Lote</button>
             <button class="btn-filtrar" onclick="SitaIndex.abrirNovaObra()">➕ Nova Obra</button>
         </div>
@@ -125,6 +124,7 @@
 <script src="../js/firebase-config.js"></script>
 <script src="../js/firebase-init.js"></script>
 <script src="../js/config.js"></script>
+<script src="../js/perfis.js"></script>
 <script src="../js/auth-service.js"></script>
 <script src="../js/sita.js"></script>
 </body>

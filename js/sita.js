@@ -13,22 +13,21 @@ window.SITA_CONFIG = {
     ETAPAS: {
         1: { nome: 'Programação',       cor: '#3d8bfd', tag: 'PROGRAMADO'   },
         2: { nome: 'Lista de Separação', cor: '#ff9800', tag: 'PROGRAMADO'   },
-        3: { nome: 'Separado',          cor: '#28a745', tag: 'EM_SEPARACAO' },
-        4: { nome: 'Conferência',       cor: '#f0ad4e', tag: 'SEPARADO'     },
+        3: { nome: 'Em Separação',      cor: '#5f9e5f', tag: 'EM_SEPARACAO' },
+        4: { nome: 'Conferência',       cor: '#f0ad4e', tag: 'EM_CONFERENCIA' },
         5: { nome: 'Expedido',          cor: '#7d5bbe', tag: 'EXPEDIDO'     },
         6: { nome: 'Devolvido',         cor: '#d97b9b', tag: 'DEVOLVIDO'   }
     },
 
     CORES: {
-        emSeparacao: '#a7d7a7',
+        separado:    '#1e7e34',
         foraProg:    '#dc3545',
         arquivado:   '#6b7a8f'
     },
 
     SUBETAPAS: {
         2: [
-            { codigo: 'ET2_COMPARAR_ORCAMENTO', label: 'Comparar com orçamento original' },
-            { codigo: 'ET2_TRATAR_FALTA',       label: 'Verificar e tratar falta de materiais' }
+            { codigo: 'ET2_COMPARAR_ORCAMENTO', label: 'Comparar com orçamento original' }
         ],
         3: [
             { codigo: 'ET3_REQUISITAR_SISTEMICO', label: 'Requisitar material sistêmico (RMA)' },
@@ -74,6 +73,9 @@ window.SitaAuth = {
 // ============================================================
 // 3. API
 // ============================================================
+// Toda gravação avisa as outras telas do SITA abertas, que recarregam suas listas.
+const SITA_CANAL = window.BroadcastChannel ? new BroadcastChannel('sita') : null;
+
 window.SitaAPI = {
     async _fetch(path, opcoes = {}) {
         const url = `${SITA_CONFIG.API_URL}${path}`;
@@ -84,6 +86,7 @@ window.SitaAPI = {
             const err = await res.json().catch(() => ({ error: res.statusText }));
             throw new Error(err.error || `HTTP ${res.status}`);
         }
+        if (opcoes.method && opcoes.method !== 'GET') SITA_CANAL?.postMessage(1);
         return res.json();
     },
 
@@ -102,7 +105,7 @@ window.SitaAPI = {
     salvarCaminhoes:  (numero, caminhoes) => SitaAPI._fetch(`/api/documentos/${numero}/caminhoes`, { method: 'PUT', body: JSON.stringify({ caminhoes }) }),
     reabrirConferencia: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/reabrir-conferencia`, { method: 'POST', body: JSON.stringify({ motivo }) }),
 
-    concluirSubetapa: (numero, codigo, obs) => SitaAPI._fetch(`/api/documentos/${numero}/subetapas/${codigo}/concluir`, { method: 'POST', body: JSON.stringify({ observacao: obs }) }),
+    concluirSubetapa: (numero, codigo, obs, extra) => SitaAPI._fetch(`/api/documentos/${numero}/subetapas/${codigo}/concluir`, { method: 'POST', body: JSON.stringify({ observacao: obs, ...extra }) }),
     reabrirSubetapa:  (numero, codigo)      => SitaAPI._fetch(`/api/documentos/${numero}/subetapas/${codigo}/reabrir`, { method: 'POST' }),
     ignorarSubetapa:  (numero, codigo)      => SitaAPI._fetch(`/api/documentos/${numero}/subetapas/${codigo}/ignorar`, { method: 'POST' }),
 
@@ -127,7 +130,8 @@ window.SitaAPI = {
     listarPendencias: (params = {})  => SitaAPI._fetch('/api/pendencias?' + new URLSearchParams(params)),
     resolverPendencia: (id, resolucao) => SitaAPI._fetch(`/api/pendencias/${id}/resolver`, { method: 'POST', body: JSON.stringify({ resolucao }) }),
 
-    listarDespacho: (data) => SitaAPI._fetch(`/api/despacho?data=${data}`),
+    listarDespacho: (inicio, fim) => SitaAPI._fetch(`/api/despacho?inicio=${inicio}&fim=${fim}`),
+    separadores:    () => SitaAPI._fetch('/api/separadores'),
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
@@ -196,7 +200,7 @@ window.SitaHelpers = {
         const map = {
             'OK':        { cls: 'badge-ok',     label: '✓ OK' },
             'EXCEDE':    { cls: 'badge-excede', label: '⚠ Excede' },
-            'FORA':      { cls: 'badge-fora',   label: '🚨 Fora' },
+            'FORA':      { cls: 'badge-fora',   label: '➕ Aditivo' },
             'FALTA':     { cls: 'badge-falta',  label: '❌ Falta' },
             'ADITIVADO': { cls: 'badge-adit',   label: '➕ Aditivo' }
         };
@@ -214,6 +218,19 @@ window.SitaHelpers = {
             return diffDias >= 0 && diffDias <= 10;
         } catch (_) { return false; }
     },
+
+    esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+    dataBR(isoData) { return isoData ? String(isoData).slice(0, 10).split('-').reverse().join('/') : '—'; },
+    // Nome e cor de uma obra na esteira. "Separado" = etapa 3 com a lista já devolvida.
+    visual(doc) {
+        const e = SITA_CONFIG.ETAPAS[doc.etapa_atual] || { nome: '—', cor: SITA_CONFIG.CORES.arquivado };
+        const nome = doc.etapa_atual === 3 && doc.tag === 'SEPARADO' ? 'Separado' : e.nome;
+        let cor = nome === 'Separado' ? SITA_CONFIG.CORES.separado : e.cor;
+        if (doc.status === 'ARQUIVADO') cor = SITA_CONFIG.CORES.arquivado;
+        else if (doc.is_urgente) cor = SITA_CONFIG.CORES.foraProg;
+        return { nome, cor };
+    },
+    podeDespachar() { return ['GESTAO', 'BACKOFFICE'].includes(String(SitaAuth.perfil()).toUpperCase()); },
 
     // ===== CAMINHÕES =====
     CAMINHOES: [
@@ -305,6 +322,11 @@ window.SitaHelpers.getDadosEncarregado = function(nomeOuMatricula) {
 window.SitaHelpers.gerarOptionsEncarregados = function(valorSelecionado = '') {
     const sel = String(valorSelecionado || '').trim().toUpperCase();
     let html = '<option value="">Selecione...</option>';
+    // nome antigo, digitado à mão: mantém como opção para não apagar ao salvar
+    if (sel && !ENCARREGADOS_SITA.some(e => e.nome.toUpperCase() === sel)) {
+        const v = SitaHelpers.esc(valorSelecionado);
+        html += `<option value="${v}" selected>${v} (fora da lista)</option>`;
+    }
     ENCARREGADOS_SITA.forEach(e => {
         const selected = (e.nome.toUpperCase() === sel) ? ' selected' : '';
         const mat = e.matricula ? ` · Mat: ${e.matricula}` : '';
@@ -357,7 +379,8 @@ window.SitaIndex = {
         cont.innerHTML = Object.entries(SITA_CONFIG.ETAPAS).map(([n, e]) =>
             `<span class="legenda-item"><span class="legenda-cor" style="background:${e.cor}"></span>${e.nome}</span>`
         ).join('') + `
-            <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.emSeparacao}"></span>Em separação</span>
+            <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.separado}"></span>Separado</span>
+            <span class="legenda-item">⚠ Fora de programação sem lista</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.foraProg}"></span>Fora de programação</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.arquivado}"></span>Arquivado</span>
         `;
@@ -420,17 +443,13 @@ window.SitaIndex = {
     },
 
     pillHTML(doc) {
-        const arquivado = doc.status === 'ARQUIVADO';
-        const urgente = doc.is_urgente === 1 || doc.is_urgente === true;
-        const e = SITA_CONFIG.ETAPAS[doc.etapa_atual] || { cor: '#6b7a8f' };
-
-        let cor = e.cor;
-        if (arquivado) cor = SITA_CONFIG.CORES.arquivado;
-        else if (urgente) cor = SITA_CONFIG.CORES.foraProg;
-        else if (doc.etapa_atual === 3 && doc.tag === 'EM_SEPARACAO') cor = SITA_CONFIG.CORES.emSeparacao;
-
-        return `<div class="pill" style="background:${cor}" onclick="abrirDocumentoSita(${doc.numero})">
-            <span>${doc.obra}</span>
+        const v = SitaHelpers.visual(doc);
+        const semLista = doc.is_urgente && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
+        const rapido = SitaHelpers.podeDespachar() && doc.etapa_atual === 2 && doc.status !== 'ARQUIVADO' && doc.total_itens > 0;
+        return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
+            title="${v.nome}${semLista ? ' · fora de programação sem lista de separação' : ''}"
+            onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
+            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.esc(doc.obra)}</span>
         </div>`;
     },
 
@@ -439,10 +458,11 @@ window.SitaIndex = {
         const ini = new Date(this.dataRef.getFullYear(), this.dataRef.getMonth(), 1);
         const fim = new Date(this.dataRef.getFullYear(), this.dataRef.getMonth()+1, 0);
         document.getElementById('sitaPeriodo').textContent = ini.toLocaleDateString('pt-BR', { month:'long', year:'numeric' });
-        const json = await SitaAPI.calendario(iso(ini), iso(fim));
+        const inicioGrid = inicioSemana(ini);
+        const fimGrid = new Date(inicioGrid); fimGrid.setDate(fimGrid.getDate() + 41);
+        const json = await SitaAPI.calendario(iso(inicioGrid), iso(fimGrid));
         const porDia = json.por_dia || {};
         const hojeISO = iso(new Date());
-        const inicioGrid = inicioSemana(ini);
 
         const cont = document.getElementById('sitaCalendario');
         let html = '<div class="cal-grid-mensal">';
@@ -450,21 +470,13 @@ window.SitaIndex = {
         for (let i = 0; i < 42; i++) {
             const dia = new Date(inicioGrid); dia.setDate(dia.getDate() + i);
             const isoDia = iso(dia);
-            const dados = porDia[isoDia] || { total: 0, por_etapa: {} };
+            const dados = porDia[isoDia] || { docs: [] };
             const fora = dia.getMonth() !== ini.getMonth();
             const isHoje = isoDia === hojeISO;
-            let bars = '';
-            if (dados.total > 0) {
-                const totalEtapas = Object.values(dados.por_etapa || {}).reduce((a,b) => a+b, 0);
-                bars = Object.entries(dados.por_etapa || {}).filter(([_,v]) => v > 0).map(([etapa, qtd]) => {
-                    const e = SITA_CONFIG.ETAPAS[etapa];
-                    const pct = (qtd / totalEtapas) * 100;
-                    return `<div class="cal-mes-bar" title="${e.nome}: ${qtd}"><div class="cal-mes-bar-fill" style="width:${pct}%;background:${e.cor}"></div></div>`;
-                }).join('');
-            }
+            const docs = (dados.docs || []).filter(d => !this.ocultarArq() || d.status !== 'ARQUIVADO');
             html += `<div class="cal-mes-dia ${fora ? 'fora' : ''} ${isHoje ? 'hoje' : ''}" onclick="SitaIndex.verDia('${isoDia}')">
                 <div class="cal-mes-num">${dia.getDate()}</div>
-                <div class="cal-mes-bars">${bars}</div>
+                <div class="cal-mes-obras">${docs.map(this.pillHTML).join('')}</div>
             </div>`;
         }
         html += '</div>';
@@ -594,6 +606,45 @@ window.SitaIndex = {
     }
 };
 
+// Menu da obra com lista pronta: ver detalhes ou despachar direto para um separador.
+window.SitaRapido = {
+    fechar() { document.getElementById('sitaRapido')?.remove(); },
+    async abrir(ev, numero) {
+        this.fechar();
+        const m = document.createElement('div');
+        m.id = 'sitaRapido';
+        m.className = 'sita-rapido';
+        m.style.left = `${Math.min(ev.pageX, window.scrollX + window.innerWidth - 260)}px`;
+        m.style.top = `${ev.pageY}px`;
+        m.innerHTML = `<button type="button">📄 Ver detalhes</button><div class="sita-rapido-titulo">Despacho rápido</div><div>⏳ Carregando...</div>`;
+        m.querySelector('button').onclick = () => { this.fechar(); abrirDocumentoSita(numero); };
+        document.body.appendChild(m);
+        setTimeout(() => document.addEventListener('click', function fora(e) {
+            if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fora); }
+        }));
+        const lista = m.lastElementChild;
+        try {
+            const seps = (await SitaAPI.separadores()).data || [];
+            lista.innerHTML = seps.length ? '' : 'Nenhum separador no DCMD.';
+            seps.forEach(s => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = `👷 ${s.nome} (${s.carga} em separação)`;
+                b.onclick = async () => {
+                    b.disabled = true;
+                    try {
+                        await SitaAPI.despachar(numero, s.matricula);
+                        this.fechar();
+                        SitaHelpers.toast(`Obra despachada para ${s.nome}`, 'sucesso');
+                        SitaIndex.render();
+                    } catch (e) { b.disabled = false; alert(e.message); }
+                };
+                lista.appendChild(b);
+            });
+        } catch (e) { lista.textContent = e.message; }
+    }
+};
+
 // ============================================================
 // 8. MÓDULO: ESTEIRA
 // ============================================================
@@ -615,22 +666,17 @@ window.SitaEsteira = {
         const por = json.por_etapa || {};
         const filtro = this.ocultarArq();
 
-        let totalVisivel = 0;
-        for (let n = 1; n <= 6; n++) {
-            const docs = (por[n] || []).filter(d => !filtro || d.status !== 'ARQUIVADO');
-            totalVisivel += docs.length;
-        }
-        document.getElementById('esteiraTotal').textContent = `${totalVisivel} documentos`;
+        const todos = Object.values(por).flat().filter(d => !filtro || d.status !== 'ARQUIVADO');
+        document.getElementById('esteiraTotal').textContent = `${todos.length} documentos`;
 
-        const cont = document.getElementById('esteira');
-        let html = '';
-        for (let n = 1; n <= 6; n++) {
-            const e = SITA_CONFIG.ETAPAS[n];
-            const docs = (por[n] || []).filter(d => !filtro || d.status !== 'ARQUIVADO');
-            html += `
+        const E = SITA_CONFIG.ETAPAS;
+        const colunas = [E[1], E[2], E[3], { nome: 'Separado', cor: SITA_CONFIG.CORES.separado }, E[4], E[5], E[6]];
+        document.getElementById('esteira').innerHTML = colunas.map(c => {
+            const docs = todos.filter(d => SitaHelpers.visual(d).nome === c.nome);
+            return `
                 <div class="esteira-col">
-                    <div class="esteira-col-header" style="background:${e.cor}">
-                        <span>${e.nome}</span>
+                    <div class="esteira-col-header" style="background:${c.cor}">
+                        <span>${c.nome}</span>
                         <span>${docs.length}</span>
                     </div>
                     <div class="esteira-col-body">
@@ -638,20 +684,12 @@ window.SitaEsteira = {
                     </div>
                 </div>
             `;
-        }
-        cont.innerHTML = html;
+        }).join('');
     },
     cardHTML(doc) {
         const arquivado = doc.status === 'ARQUIVADO';
-        const urgente = doc.is_urgente === 1 || doc.is_urgente === true;
-        const e = SITA_CONFIG.ETAPAS[doc.etapa_atual] || { cor: '#6b7a8f' };
-
-        let cor = e.cor;
-        if (arquivado) cor = SITA_CONFIG.CORES.arquivado;
-        else if (urgente) cor = SITA_CONFIG.CORES.foraProg;
-        else if (doc.etapa_atual === 3 && doc.tag === 'EM_SEPARACAO') cor = SITA_CONFIG.CORES.emSeparacao;
-
-        const subs = doc.subetapas || [];
+        const cor = SitaHelpers.visual(doc).cor;
+        const subs = (doc.subetapas || []).filter(s => (SITA_CONFIG.SUBETAPAS[s.etapa] || []).some(x => x.codigo === s.codigo));
         const subsHTML = subs.length > 0 ? `
             <div class="esteira-card-subs">
                 ${subs.map(s => {
@@ -677,88 +715,73 @@ window.SitaEsteira = {
 // 9. MÓDULO: DESPACHO
 // ============================================================
 window.SitaDespacho = {
-    listaSeparadores: [],
     obraArrastada: null,
+    dataRef: new Date(),
 
-    async init() {
-        document.getElementById('despachoData').value = SitaHelpers.iso(new Date());
-        await this.carregarSeparadores();
-        this.render();
-    },
-
-    async carregarSeparadores() {
-        try {
-            if (typeof authService === 'undefined' || !authService.listUsers) {
-                this.listaSeparadores = [];
-                return;
-            }
-            const res = await authService.listUsers();
-            const usuarios = (res.usuarios || []).filter(u => u.ativo);
-            const filtrados = usuarios.filter(u => {
-                const p = (u.perfil || '').toUpperCase();
-                return p === 'SEPARADOR' || p === 'OPERACIONAL' || p === 'GESTAO';
-            });
-            this.listaSeparadores = filtrados.map(u => ({ nome: u.nome, matricula: u.matricula, perfil: u.perfil }));
-        } catch (e) { this.listaSeparadores = []; }
-    },
+    init() { this.render(); },
+    navegar(dir) { this.dataRef.setDate(this.dataRef.getDate() + dir * 7); this.render(); },
+    irHoje() { this.dataRef = new Date(); this.render(); },
 
     async render() {
-        const data = document.getElementById('despachoData').value;
-        const json = await SitaAPI.listarDespacho(data);
-        const docs = json.data || [];
-        document.getElementById('despachoTotal').textContent = `${docs.length} na etapa 2`;
-
+        const ini = SitaHelpers.inicioSemana(this.dataRef);
+        const fim = new Date(ini); fim.setDate(fim.getDate() + 6);
+        document.getElementById('despachoPeriodo').textContent = `${SitaHelpers.br(ini)} — ${SitaHelpers.br(fim)}`;
         const lista = document.getElementById('despachoLista');
-        if (docs.length === 0) {
-            lista.innerHTML = '<div class="empty-state">📭 Nenhum documento na etapa 2 nesta data.</div>';
-        } else {
-            lista.innerHTML = docs.map(d => `
-                <div class="despacho-card" draggable="true" data-numero="${d.numero}">
+        const seps = document.getElementById('despachoListaSeparadores');
+
+        let docs = [], erro = '';
+        try { docs = (await SitaAPI.listarDespacho(SitaHelpers.iso(ini), SitaHelpers.iso(fim))).data || []; }
+        catch (e) { erro = e.message; }
+        try {
+            const separadores = (await SitaAPI.separadores()).data || [];
+            seps.innerHTML = separadores.length ? separadores.map(s => `
+                <div class="sep-item" data-matricula="${SitaHelpers.esc(s.matricula)}">
+                    <div>
+                        <span class="nome">👷 ${SitaHelpers.esc(s.nome)}</span>
+                        <span class="mat">Mat: ${SitaHelpers.esc(s.matricula)} · ${s.carga} em separação</span>
+                    </div>
+                </div>
+            `).join('') : '<div class="empty-state">Nenhum separador ou estornador no DCMD.</div>';
+        } catch (e) { seps.innerHTML = `<div class="empty-state">❌ ${SitaHelpers.esc(e.message)}</div>`; }
+
+        document.getElementById('despachoTotal').textContent = `${docs.length} aguardando despacho`;
+        let dia = '';
+        lista.innerHTML = erro ? `<div class="empty-state">❌ ${SitaHelpers.esc(erro)}</div>`
+            : docs.length === 0 ? '<div class="empty-state">📭 Nenhuma obra aguardando despacho nesta semana.</div>'
+            : docs.map(d => {
+                const titulo = d.data_programacao !== dia ? `<div class="despacho-dia">${SitaHelpers.dataBR(dia = d.data_programacao)}</div>` : '';
+                return `${titulo}
+                <div class="despacho-card ${d.total_itens ? '' : 'sem-lista'}" draggable="${d.total_itens ? 'true' : 'false'}" data-numero="${d.numero}">
                     <div>
                         <div class="num">#${String(d.numero).padStart(4,'0')}</div>
-                        <div class="obra">Obra ${d.obra}</div>
+                        <div class="obra">Obra ${SitaHelpers.esc(d.obra)}</div>
                     </div>
-                    <span class="obra">${d.data_programacao}</span>
-                </div>
-            `).join('');
-            lista.querySelectorAll('.despacho-card').forEach(card => {
-                card.addEventListener('dragstart', e => {
-                    this.obraArrastada = parseInt(e.currentTarget.dataset.numero);
-                    e.currentTarget.classList.add('dragging');
-                });
-                card.addEventListener('dragend', e => e.currentTarget.classList.remove('dragging'));
-            });
-        }
+                    <span class="obra">${d.total_itens ? `${d.total_itens} itens` : '⚠ sem lista'}</span>
+                    <button type="button" class="btn-limpar-filtros" onclick="abrirDocumentoSita(${d.numero})">Abrir</button>
+                </div>`;
+            }).join('');
 
-        const seps = document.getElementById('despachoListaSeparadores');
-        if (this.listaSeparadores.length === 0) {
-            seps.innerHTML = '<div class="empty-state">Nenhum separador encontrado.</div>';
-        } else {
-            seps.innerHTML = this.listaSeparadores.map(s => `
-                <div class="sep-item" data-matricula="${s.matricula || ''}" data-nome="${s.nome || ''}">
-                    <div>
-                        <span class="nome">👷 ${s.nome}</span>
-                        ${s.matricula ? `<span class="mat">Mat: ${s.matricula}</span>` : ''}
-                    </div>
-                </div>
-            `).join('');
-            seps.querySelectorAll('.sep-item').forEach(el => {
-                el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
-                el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
-                el.addEventListener('drop', async e => {
-                    e.preventDefault();
-                    el.classList.remove('drag-over');
-                    if (!this.obraArrastada) return;
-                    const sep = el.dataset.matricula || el.dataset.nome;
-                    if (!sep) { alert('Separador sem matrícula'); return; }
-                    try {
-                        await SitaAPI.despachar(this.obraArrastada, sep);
-                        this.obraArrastada = null;
-                        this.render();
-                    } catch (err) { alert(err.message); }
-                });
+        lista.querySelectorAll('.despacho-card').forEach(card => {
+            card.addEventListener('dragstart', e => {
+                this.obraArrastada = parseInt(e.currentTarget.dataset.numero);
+                e.currentTarget.classList.add('dragging');
             });
-        }
+            card.addEventListener('dragend', e => e.currentTarget.classList.remove('dragging'));
+        });
+        seps.querySelectorAll('.sep-item').forEach(el => {
+            el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
+            el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+            el.addEventListener('drop', async e => {
+                e.preventDefault();
+                el.classList.remove('drag-over');
+                if (!this.obraArrastada) return;
+                try {
+                    await SitaAPI.despachar(this.obraArrastada, el.dataset.matricula);
+                    this.obraArrastada = null;
+                    this.render();
+                } catch (err) { alert(err.message); }
+            });
+        });
     }
 };
 
@@ -767,40 +790,119 @@ window.SitaDespacho = {
 // ============================================================
 window.SitaSeparacao = {
     docAtual: null,
+    docs: [],
     async init() { this.carregarLista(); },
+
+    aSeparar(d) { return (d.itens || []).filter(i => (i.qtd_programada || 0) + (i.qtd_aditivo_saida || 0) > 0); },
+
+    // Layout do formulário MGM em xlsx, só a lista (assinaturas são no sistema). O cabeçalho repete em todas as páginas.
+    imprimir(numero) {
+        const d = this.docs.find(x => x.numero === numero);
+        if (!d) return;
+        const esc = SitaHelpers.esc, itens = this.aSeparar(d);
+        const w = window.open('', '_blank');
+        if (!w) { alert('Libere os pop-ups para gerar o PDF.'); return; }
+        const data = v => (v ? SitaHelpers.dataBR(v) : '');
+        const logo = new URL('../assets/img/logo-control.png', location.href).href;
+        const colunas = [['ITEM', 5], ['CÓDIGO', 9], ['DESCRIÇÃO', 44], ['UNIDADE DE MEDIDA', 10], ['ADITIVO (SAÍDA)', 10], ['QTD. RMA', 10], ['QTD. SEPARADA', 12]];
+        // linhas em branco no fim para anotar à mão
+        const linhas = Array.from({ length: Math.max(itens.length + 3, 36) }, (_, n) => {
+            const i = itens[n] || {};
+            // item fora do orçamento é aditivo: a quantidade sai em ADITIVO (SAÍDA), não em RMA
+            const fora = i.status_item === 'FORA';
+            const aditivo = (Number(i.qtd_aditivo_saida) || 0) + (fora ? Number(i.qtd_programada) || 0 : 0);
+            const rma = fora ? 0 : i.qtd_programada;
+            return `<tr><td>${n + 1}</td><td>${esc(i.codigo)}</td><td class="e">${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+                <td>${aditivo || ''}</td><td>${rma || ''}</td><td>${i.qtd_separada || ''}</td></tr>`;
+        }).join('');
+        w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>MGM - Obra ${esc(d.obra)} (${data(d.data_programacao).replace(/\//g, '.')})</title><style>
+            @page { size: A4; margin: 4mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body { font: 8pt Arial, sans-serif; color: #000; margin: 0; }
+            table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            th, td { border: 1px solid #000; padding: 1px 3px; text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
+            td.e { text-align: left; font-size: 7pt; }
+            tbody td { height: 4.8mm; }
+            tr { break-inside: avoid; }
+            .cab td { height: 5.4mm; text-align: left; border: 1px solid #000; }
+            .cab td.c { text-align: center; }
+            .cab b { font-size: 7pt; white-space: nowrap; }
+            .cab .titulo { font-size: 13pt; font-weight: bold; text-align: center; height: 7mm; position: relative; }
+            .cab img { position: absolute; left: 4px; top: 2px; height: 6mm; }
+            .cab .obra { font-size: 14pt; font-weight: bold; text-align: center; }
+            .col th { background: #0070c0; color: #fff; font-size: 6pt; height: 6mm; padding: 0; overflow-wrap: normal; }
+        </style></head><body>
+            <table>
+                <colgroup>${colunas.map(([, l]) => `<col style="width:${l}%">`).join('')}</colgroup>
+                <thead class="cab">
+                    <tr><td colspan="4" class="titulo"><img src="${logo}" alt="Control">MOVIMENTAÇÃO GERAL DE MATERIAIS (MGM)</td>
+                        <td colspan="2"><b>PROGRAMAÇÃO:</b></td><td class="c"><b>${data(d.data_programacao)}</b></td></tr>
+                    <tr><td colspan="2"><b>SEPARADOR:</b></td><td>${esc(d.separador_nome)}</td><td colspan="2" class="c"><b>Nº OBRA</b></td>
+                        <td colspan="2"><b>CHECAGEM</b></td></tr>
+                    <tr><td colspan="2"><b>MATRÍCULA:</b></td><td>${esc(d.separador)}</td><td colspan="2" rowspan="2" class="obra">${esc(d.obra)}</td>
+                        <td colspan="2" rowspan="2"></td></tr>
+                    <tr><td colspan="2"><b>DATA SEP.:</b></td><td>${data(d.data_separacao)}</td></tr>
+                    <tr><td colspan="2"><b>ENCARREGADO:</b></td><td>${esc(d.encarregado)}${d.equipe_encarregado ? ` (${esc(d.equipe_encarregado)})` : ''}</td>
+                        <td colspan="2"><b>MATRÍCULA:</b></td><td colspan="2">${esc(d.matricula_encarregado)}</td></tr>
+                    ${d.obs_inicial ? `<tr><td colspan="7"><b>OBS:</b> ${esc(d.obs_inicial)}</td></tr>` : ''}
+                    <tr class="col">${colunas.map(([nome]) => `<th>${nome}</th>`).join('')}</tr>
+                </thead>
+                <tbody>${linhas}</tbody>
+            </table>
+        </body></html>`);
+        w.document.close();
+        w.focus();
+        const img = w.document.querySelector?.('img');
+        if (img && !img.complete) img.onload = img.onerror = () => w.print();
+        else w.print();
+    },
 
     async carregarLista() {
         const cont = document.getElementById('sepLista');
         cont.innerHTML = '<div class="empty-state">⏳ Carregando...</div>';
         try {
             const json = await SitaAPI.listarSeparacao();
-            const docs = json.data || [];
+            const docs = this.docs = json.data || [];
             if (docs.length === 0) {
                 cont.innerHTML = '<div class="empty-state">📭 Nenhuma lista atribuída a você no momento.</div>';
                 return;
             }
+            // gestão vê o painel de todos: agrupado por separador
+            const gestao = String(SitaAuth.perfil()).toUpperCase() === 'GESTAO';
+            const quem = d => d.separador_nome || d.separador || '—';
+            const subtitulo = document.querySelector('.page-header small');
+            if (gestao && subtitulo) subtitulo.textContent = 'todos os separadores';
+            if (gestao) docs.sort((a, b) => quem(a).localeCompare(quem(b)));
+            let grupo = null;
             cont.innerHTML = docs.map(d => {
+                let titulo = '';
+                if (gestao && quem(d) !== grupo) {
+                    grupo = quem(d);
+                    titulo = `<h2 class="sep-grupo">👷 ${SitaHelpers.esc(grupo)} · ${docs.filter(x => quem(x) === grupo).length} obra(s)</h2>`;
+                }
                 const itens = d.itens || [];
                 const separados = itens.filter(i => (i.qtd_separada || 0) > 0).length;
                 const pct = itens.length > 0 ? Math.round((separados / itens.length) * 100) : 0;
                 const devolvida = (d.subetapas || []).some(s => s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA' && s.concluida);
-                return `
+                return titulo + `
                     <div class="sep-card" onclick="SitaSeparacao.abrirDrawer(${d.numero})">
                         <div class="sep-card-top">
                             <div>
                                 <div class="sep-card-num">#${String(d.numero).padStart(4,'0')}</div>
-                                <div class="sep-card-obra">Obra ${d.obra}</div>
+                                <div class="sep-card-obra">Obra ${SitaHelpers.esc(d.obra)}</div>
                             </div>
-                            <span class="sep-card-tag">${devolvida ? '✅ DEVOLVIDA' : '⏳ EM SEPARAÇÃO'}</span>
+                            <span class="sep-card-tag">${devolvida ? '✅ SEPARADO' : '⏳ EM SEPARAÇÃO'}</span>
                         </div>
                         <div class="sep-card-meta">
-                            <span>📅 ${d.data_programacao}</span>
-                            <span>📦 ${itens.length} itens</span>
+                            <span>📅 Saída: ${SitaHelpers.dataBR(d.data_programacao)}</span>
+                            <span>📦 ${this.aSeparar(d).length} itens para separar</span>
+                            <span>👷 ${SitaHelpers.esc(d.separador_nome || d.separador || '—')}</span>
                         </div>
                         <div class="sep-card-progress">
                             <div class="sep-card-progress-fill" style="width:${pct}%"></div>
                         </div>
                         <div style="font-size:.75rem;color:var(--texto-secundario)">${separados} / ${itens.length} separados (${pct}%)</div>
+                        <button type="button" class="btn-filtrar" onclick="event.stopPropagation(); SitaSeparacao.imprimir(${d.numero})">🖨️ Imprimir / PDF</button>
                     </div>
                 `;
             }).join('');
@@ -826,10 +928,13 @@ window.SitaSeparacao = {
                 <button class="sep-drawer-close" onclick="SitaSeparacao.fecharDrawer()">✕</button>
             </div>
             <div class="sep-drawer-meta">
-                <span>📅 ${this.docAtual.data_programacao}</span>
-                <span>👷 ${this.docAtual.separador || '—'}</span>
+                <span>📅 Saída: ${SitaHelpers.dataBR(this.docAtual.data_programacao)}</span>
+                <span>👷 ${SitaHelpers.esc(this.docAtual.separador_nome || this.docAtual.separador || '—')}</span>
+                <button type="button" class="btn-limpar-filtros" onclick="abrirDocumentoSita(${this.docAtual.numero})">📄 Detalhes da obra</button>
+                <button type="button" class="btn-limpar-filtros" onclick="SitaSeparacao.imprimir(${this.docAtual.numero})">🖨️ Imprimir / PDF</button>
                 ${devolvida ? `<span class="text-success">✅ Lista já devolvida</span>` : ''}
             </div>
+            ${SitaAssinatura.html(this.docAtual, 'SEPARACAO')}
             <div class="tabela-wrapper">
                 <table class="relatorio-tabela">
                     <thead>
@@ -890,12 +995,15 @@ window.SitaSeparacao = {
         catch (e) { alert(e.message); }
     },
     async devolverLista() {
-        if (!confirm('Confirmar devolução da lista como SEPARADA?')) return;
-        try {
-            await SitaAPI.concluirSubetapa(this.docAtual.numero, 'ET3_DEVOLVER_LISTA_SISTEMA');
-            alert('✅ Lista devolvida como Separada');
-            this.abrirDrawer(this.docAtual.numero);
-        } catch (e) { alert(e.message); }
+        const numero = this.docAtual.numero;
+        SitaAssinatura.abrir({
+            titulo: `Devolver obra ${this.docAtual.obra} como separada`,
+            nome: this.docAtual.separador_nome || '',
+            salvar: async (nome, assinatura) => {
+                await SitaAPI.concluirSubetapa(numero, 'ET3_DEVOLVER_LISTA_SISTEMA', undefined, { nome, assinatura });
+                await this.abrirDrawer(numero);
+            }
+        });
     }
 };
 
@@ -1068,19 +1176,19 @@ window.SitaDocumento = {
             banner.style.display = 'none';
         }
 
-        const etapa = SITA_CONFIG.ETAPAS[this.docAtual.etapa_atual] || SITA_CONFIG.ETAPAS[1];
+        const etapa = SitaHelpers.visual(this.docAtual);
 
         document.getElementById('docHeader').innerHTML = `
             <div class="doc-header-obra">
                 <span class="doc-obra-num">${this.docAtual.obra} ${this.docAtual.is_urgente ? '🚨' : ''} ${arquivado ? '✅' : ''}</span>
-                <span class="doc-etapa-tag" style="background:${arquivado ? SITA_CONFIG.CORES.arquivado : etapa.cor}">
+                <span class="doc-etapa-tag" style="background:${etapa.cor}">
                     ${arquivado ? 'Arquivado' : etapa.nome}
                 </span>
             </div>
             <div class="doc-header-meta">
                 <span>📅 ${this.docAtual.data_programacao}</span>
                 <span>👤 ${this.docAtual.encarregado || '—'}</span>
-                <span>👷 ${this.docAtual.separador || '—'}</span>
+                <span>👷 ${SitaHelpers.esc(this.docAtual.separador_nome || this.docAtual.separador || '—')}</span>
             </div>
         `;
 
@@ -1092,6 +1200,15 @@ window.SitaDocumento = {
             stepper += `<div class="step ${cls}" ${style}>${e.nome}</div>`;
         }
         document.getElementById('docStepper').innerHTML = stepper;
+
+        // fora do #tab-etapa para continuar visível em qualquer etapa
+        let assin = document.getElementById('docAssinatura');
+        if (!assin) {
+            assin = document.createElement('div');
+            assin.id = 'docAssinatura';
+            document.getElementById('docStepper').after(assin);
+        }
+        assin.innerHTML = SitaAssinatura.html(this.docAtual, 'SEPARACAO');
 
         await this.renderEtapa();
         this.renderTimeline();
@@ -1108,7 +1225,7 @@ window.SitaDocumento = {
                 <div class="etapa-form">
                     <div><label>Obra</label><input type="text" id="e1Obra" value="${this.docAtual.obra}" ${arquivado ? 'disabled' : ''}></div>
                     <div><label>Data</label><input type="date" id="e1Data" value="${this.docAtual.data_programacao}" ${arquivado ? 'disabled' : ''}></div>
-                    <div><label>Encarregado</label><input type="text" id="e1Enc" value="${this.docAtual.encarregado || ''}" ${arquivado ? 'disabled' : ''}></div>
+                    <div><label>Encarregado</label><select id="e1Enc" ${arquivado ? 'disabled' : ''}>${SitaHelpers.gerarOptionsEncarregados(this.docAtual.encarregado || '')}</select></div>
                 </div>
                 <div><label>Observação</label><textarea id="e1Obs" rows="3" style="width:100%" ${arquivado ? 'disabled' : ''}>${this.docAtual.obs_inicial || ''}</textarea></div>
                 ${!arquivado ? `<div class="etapa-footer">
@@ -1125,10 +1242,14 @@ window.SitaDocumento = {
 
     async salvarEtapa1() {
         try {
+            const enc = document.getElementById('e1Enc').value;
+            const dados = SitaHelpers.getDadosEncarregado(enc);
+            const mudou = enc !== (this.docAtual.encarregado || '');
             await SitaAPI.atualizar(this.numeroDoc, {
                 obra: document.getElementById('e1Obra').value.trim(),
                 data_programacao: document.getElementById('e1Data').value,
-                encarregado: document.getElementById('e1Enc').value.trim(),
+                encarregado: enc,
+                ...(mudou ? { matricula_encarregado: dados?.matricula || '', equipe_encarregado: dados?.equipe || '' } : {}),
                 obs_inicial: document.getElementById('e1Obs').value.trim()
             });
             alert('Salvo!');
@@ -1238,7 +1359,7 @@ window.Etapa2 = {
                 <div class="mgm-cab-row">
                     <div class="mgm-cab-col">
                         <label>👤 Separador</label>
-                        <input type="text" id="e2Separador" value="${docAtual.separador || ''}" readonly placeholder="Definido pelo despacho">
+                        <input type="text" id="e2Separador" value="${SitaHelpers.esc(docAtual.separador_nome || docAtual.separador || '')}" readonly placeholder="Definido pelo despacho">
                     </div>
                     <div class="mgm-cab-col">
                         <label>📅 Data de Separação</label>
@@ -1381,8 +1502,8 @@ window.Etapa2 = {
             return;
         }
         tbody.innerHTML = arr.map((it, idx) => `
-            <tr data-id="${it.id || ''}" data-idx="${idx}">
-                <td class="text-center text-muted">${idx + 1}</td>
+            <tr data-id="${it.id || ''}" data-idx="${idx}" class="${it.status_item === 'FORA' ? 'item-aditivo' : (it.status_item === 'EXCEDE' ? 'item-excede' : '')}">
+                <td class="text-center text-muted" title="${it.status_item === 'FORA' ? 'Aditivo ao orçamento' : (it.status_item === 'EXCEDE' ? 'Excede o saldo previsto' : '')}">${idx + 1}${it.status_item === 'FORA' ? ' ➕' : (it.status_item === 'EXCEDE' ? ' ⚠' : '')}</td>
                 <td><input type="text" class="input-tabela" value="${it.codigo || ''}" oninput="Etapa2.aoDigitarCodigo(this, ${idx})" onblur="Etapa2.aoSairCodigo(this, ${idx})"></td>
                 <td><input type="text" class="input-tabela input-descricao" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly onclick="Etapa2.mostrarPopup(this)"></td>
                 <td><input type="text" class="input-tabela input-unidade text-center" value="${it.unidade || ''}" readonly></td>
@@ -1939,7 +2060,7 @@ window.Etapa2 = {
                 <strong>📊 Comparação com orçamento:</strong>
                 <span class="badge-status badge-ok">✓ ${r.ok} OK</span>
                 <span class="badge-status badge-excede">⚠ ${r.excede} excedem</span>
-                <span class="badge-status badge-fora">🚨 ${r.fora} fora do orçamento</span>
+                <span class="badge-status badge-fora">➕ ${r.fora} aditivo(s)</span>
             </div>
         `;
     },
@@ -1947,7 +2068,7 @@ window.Etapa2 = {
     renderSubetapas() {
         const cont = document.getElementById('e2Subetapas');
         if (!cont) return;
-        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 2);
+        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 2 && (SITA_CONFIG.SUBETAPAS[2] || []).some(x => x.codigo === s.codigo));
         if (subs.length === 0) { cont.innerHTML = ''; return; }
         cont.innerHTML = `
             <h4 class="subtitulo">⚙️ Subetapas</h4>
@@ -1956,7 +2077,7 @@ window.Etapa2 = {
                 const label = def?.label || s.codigo;
                 return `
                     <div class="subetapa ${s.concluida ? 'ok' : ''}">
-                        <input type="checkbox" ${s.concluida ? 'checked' : ''} onchange="Etapa2.toggleSubetapa('${s.codigo}', this.checked)">
+                        <input type="checkbox" ${s.concluida ? 'checked' : ''} disabled title="Marcada automaticamente ao comparar com o orçamento">
                         <span class="subetapa-label">${label}</span>
                         ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : ''}
                     </div>
@@ -2072,11 +2193,11 @@ window.Etapa3 = {
         container.innerHTML = `
             <div class="e3-tag-wrap">
                 <span class="e3-tag ${tagCls}">${tagLabel}</span>
-                ${docAtual.separador ? `<span class="e3-sep">👷 Separador (matrícula): <strong>${docAtual.separador}</strong></span>` : ''}
+                ${docAtual.separador ? `<span class="e3-sep">👷 Separador: <strong>${SitaHelpers.esc(docAtual.separador_nome || docAtual.separador)}</strong></span>` : ''}
                 ${caminhaoFormatado ? `<span class="e3-sep">🚚 <strong>${caminhaoFormatado}</strong></span>` : '<span class="e3-sep">🚚 <em style="color:var(--texto-suave)">Caminhão definido na conferência</em></span>'}
             </div>
 
-            <h3 class="etapa-titulo">Etapa 3 — Separado</h3>
+            <h3 class="etapa-titulo">Etapa 3 — ${tag === 'SEPARADO' ? 'Separado' : 'Em Separação'}</h3>
 
             <div class="e3-rma-box ${rmaBase ? 'ok' : 'pendente'}">
                 <div class="e3-rma-title">${rmaBase ? '✅ RMA Base registrado' : '⚠️ RMA Base obrigatório'}</div>
@@ -2358,7 +2479,7 @@ window.Etapa4 = {
         container.innerHTML = `
             <div class="e3-tag-wrap">
                 <span class="e3-tag ${tagCls}">${tagLabel}</span>
-                ${docAtual.separador ? `<span class="e3-sep">👷 Separador: <strong>${docAtual.separador}</strong></span>` : ''}
+                ${docAtual.separador ? `<span class="e3-sep">👷 Separador: <strong>${SitaHelpers.esc(docAtual.separador_nome || docAtual.separador)}</strong></span>` : ''}
             </div>
 
             <h3 class="etapa-titulo">Etapa 4 — Conferência</h3>
@@ -2626,7 +2747,7 @@ window.Etapa5 = {
         container.innerHTML = `
             <div class="e3-tag-wrap">
                 <span class="e3-tag tag-expedido">🚚 EXPEDIDO</span>
-                ${docAtual.separador ? `<span class="e3-sep">👷 Separador: <strong>${docAtual.separador}</strong></span>` : ''}
+                ${docAtual.separador ? `<span class="e3-sep">👷 Separador: <strong>${SitaHelpers.esc(docAtual.separador_nome || docAtual.separador)}</strong></span>` : ''}
             </div>
 
             <h3 class="etapa-titulo">Etapa 5 — Expedido</h3>
@@ -2837,7 +2958,7 @@ window.Etapa6 = {
         const tagCls = arquivado ? 'tag-arquivado' : 'tag-devolvido';
 
         const perfilUser = (SitaAuth.perfil && SitaAuth.perfil() || '').toUpperCase();
-        const ehDev = perfilUser === 'DEVOLUCAO' || perfilUser === 'GESTAO';
+        const ehDev = perfilUser === 'ESTORNADOR' || perfilUser === 'GESTAO';
 
         const subs = (docAtual.subetapas || []).filter(s => s.etapa === 6);
         const todasOk = subs.length === 3 && subs.every(s => s.concluida);
@@ -2941,7 +3062,7 @@ window.Etapa6 = {
             return;
         }
         const perfilUser = (SitaAuth.perfil && SitaAuth.perfil() || '').toUpperCase();
-        const ehDev = perfilUser === 'DEVOLUCAO' || perfilUser === 'GESTAO';
+        const ehDev = perfilUser === 'ESTORNADOR' || perfilUser === 'GESTAO';
 
         tbody.innerHTML = arr.map((it, idx) => {
             const sep = parseFloat(it.qtd_separada) || 0;
@@ -2980,7 +3101,7 @@ window.Etapa6 = {
         };
 
         const perfilUser = (SitaAuth.perfil && SitaAuth.perfil() || '').toUpperCase();
-        const ehDev = perfilUser === 'DEVOLUCAO' || perfilUser === 'GESTAO';
+        const ehDev = perfilUser === 'ESTORNADOR' || perfilUser === 'GESTAO';
         const ehBackoffice = perfilUser === 'BACKOFFICE' || perfilUser === 'GESTAO';
         const arquivado = this.doc.status === 'ARQUIVADO';
 
@@ -3000,7 +3121,7 @@ window.Etapa6 = {
                             onchange="Etapa6.toggleSubetapa('${s.codigo}', this.checked)">
                         <span class="subetapa-label">${label}</span>
                         ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : ''}
-                        ${bloqueada && !s.concluida && !arquivado ? `<span class="subetapa-restrita">🔒 ${ehDMA ? 'Só backoffice' : 'Só devolução'}</span>` : ''}
+                        ${bloqueada && !s.concluida && !arquivado ? `<span class="subetapa-restrita">🔒 ${ehDMA ? 'Só backoffice' : 'Só estornador'}</span>` : ''}
                         ${!s.concluida && !bloqueada && ehDMA ? `<button class="subetapa-btn" onclick="Etapa6.abrirModalDMA()">Registrar DMA</button>` : ''}
                     </div>
                 `;
@@ -3141,9 +3262,97 @@ window.Etapa6 = {
             'separacao':   () => SitaSeparacao.init(),
             'pendencias':  () => SitaPendencias.init()
         };
+        const header = document.querySelector('.page-header');
+        if (header) {
+            const nav = document.createElement('nav');
+            nav.className = 'sita-nav-telas';
+            nav.setAttribute('aria-label', 'Telas do SITA');
+            // [página, ícone, nome, módulo de acesso (mesmo do menu da home)]
+            [['index', '📅', 'Programação', 'programacao'], ['esteira', '🚦', 'Esteira', 'sita'], ['despacho', '📤', 'Despacho', 'despacho'], ['separacao', '📦', 'Separação', 'sita'], ['pendencias', '⚠️', 'Pendências', 'pendencias']]
+                .filter(([, , , modulo]) => window.authService?.podeAcessar(modulo))
+                .forEach(([p, icone, nome]) => {
+                    const a = document.createElement('a');
+                    a.href = `${p}.html`;
+                    a.textContent = `${icone} ${nome}`;
+                    if (p === page) a.setAttribute('aria-current', 'page');
+                    a.onclick = (e) => { e.preventDefault(); if (p !== page) abrirSubSita(`${p}.html`, `SITA · ${nome}`); };
+                    nav.appendChild(a);
+                });
+            header.insertAdjacentElement('afterend', nav);
+        }
+        // o documento não recarrega sozinho, para não perder digitação em andamento
+        const atualizar = { index: () => SitaIndex.render(), esteira: () => SitaEsteira.render(), despacho: () => SitaDespacho.render(),
+            separacao: () => SitaSeparacao.carregarLista(), pendencias: () => SitaPendencias.carregar() }[page];
+        if (SITA_CANAL && atualizar) SITA_CANAL.onmessage = () => atualizar();
+
         if (map[page]) {
             try { map[page](); }
             catch (e) { console.error(`❌ SITA init (${page}):`, e); }
         }
     });
 })();
+// ============================================================
+// ASSINATURA (mesmo modal da S.A. emergencial; gravada no próprio SITA)
+// Expedição e devolução reutilizam: basta outro "tipo".
+// ============================================================
+window.SitaAssinatura = {
+    html(doc, tipo) {
+        const a = (doc.assinaturas || []).filter(x => x.tipo === tipo).pop();
+        if (!a) return '';
+        return `<figure class="assin-salva"><img src="${SitaHelpers.esc(a.imagem)}" alt="Assinatura de ${SitaHelpers.esc(a.nome)}">
+            <figcaption>✍️ ${SitaHelpers.esc(a.nome)} · ${new Date(a.registrado_em).toLocaleString('pt-BR')}</figcaption></figure>`;
+    },
+
+    abrir({ titulo, nome, salvar }) {
+        if (!window.SignaturePad) { alert('Biblioteca de assinatura não carregada. Recarregue a página.'); return; }
+        const modal = document.createElement('div');
+        modal.className = 'assin-overlay';
+        modal.innerHTML = `
+            <div class="assin-caixa" role="dialog" aria-modal="true">
+                <h3></h3>
+                <label>Nome de quem assina <input type="text" maxlength="120"></label>
+                <canvas aria-label="Área de assinatura"></canvas>
+                <p class="assin-erro" role="alert"></p>
+                <div class="assin-botoes">
+                    <button type="button" class="btn-limpar-filtros" data-acao="limpar">Limpar</button>
+                    <button type="button" class="btn-limpar-filtros" data-acao="cancelar">Cancelar</button>
+                    <button type="button" class="btn-filtrar" data-acao="ok">✅ Assinar e devolver</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+        const [canvas, campo, erro] = ['canvas', 'input', '.assin-erro'].map(s => modal.querySelector(s));
+        modal.querySelector('h3').textContent = titulo;
+        campo.value = nome;
+
+        const pad = new SignaturePad(canvas, { penColor: '#1a237e', minWidth: 1, maxWidth: 2.5 });
+        let largura = 0;
+        const ajustar = () => {
+            if (canvas.offsetWidth === largura) return; // só a largura: no celular a altura muda ao rolar
+            const tracos = pad.toData(); // girar o celular não apaga o que já foi assinado
+            largura = canvas.offsetWidth;
+            const escala = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = largura * escala;
+            canvas.height = canvas.offsetHeight * escala;
+            canvas.getContext('2d').scale(escala, escala);
+            pad.clear();
+            pad.fromData(tracos);
+        };
+        ajustar();
+        window.addEventListener('resize', ajustar);
+        const fechar = () => { window.removeEventListener('resize', ajustar); pad.off(); modal.remove(); };
+
+        modal.addEventListener('click', async e => {
+            const botao = e.target.closest('[data-acao]');
+            if (!botao) return;
+            if (botao.dataset.acao === 'limpar') pad.clear();
+            else if (botao.dataset.acao === 'cancelar') fechar();
+            else {
+                const quem = campo.value.trim();
+                if (!quem || pad.isEmpty()) { erro.textContent = 'Informe o nome e assine no quadro.'; return; }
+                botao.disabled = true;
+                try { await salvar(quem, pad.toDataURL('image/png')); fechar(); }
+                catch (err) { erro.textContent = err.message; botao.disabled = false; }
+            }
+        });
+    }
+};
