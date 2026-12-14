@@ -7,8 +7,11 @@
 // ============================================================
 // 1. CONFIGURAÇÃO GLOBAL
 // ============================================================
+// Aberto pelo Live Server, o SITA fala com o servidor de teste (SICGM-WORKERS/testes/local.mjs), nunca com a produção.
+const SITA_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+
 window.SITA_CONFIG = {
-    API_URL: 'https://sicgm-sita.alefe-gomes-72f.workers.dev',
+    API_URL: SITA_LOCAL ? 'http://localhost:8787' : 'https://sicgm-sita.alefe-gomes-72f.workers.dev',
 
     ETAPAS: {
         1: { nome: 'Programação',       cor: '#3d8bfd', tag: 'PROGRAMADO'   },
@@ -50,6 +53,10 @@ window.SITA_CONFIG = {
 // ============================================================
 window.SitaAuth = {
     usuario() {
+        if (SITA_LOCAL) {
+            const perfil = localStorage.getItem('sitaPerfilTeste') || 'GESTAO';
+            return { nome: `TESTE ${perfil}`, matricula: perfil === 'SEPARADOR' ? '111' : '999', perfil };
+        }
         try {
             if (typeof authService !== 'undefined' && authService?.getUserData) {
                 return authService.getUserData();
@@ -121,6 +128,13 @@ window.SitaAPI = {
 
     listarSistemicos: (numero)       => SitaAPI._fetch(`/api/documentos/${numero}/sistemicos`),
     criarSistemico:   (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/sistemicos`, { method: 'POST', body: JSON.stringify(body) }),
+
+    validarSeparacao: (numero) => SitaAPI._fetch(`/api/documentos/${numero}/validar-separacao`, { method: 'POST' }),
+    checarSeparacao:  (numero, comFoto) => SitaAPI._fetch(`/api/documentos/${numero}/checar-separacao?foto=${comFoto ? 1 : 0}`),
+    atualizarTombamento: (numero, id, body) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    criarTombamento:  (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos`, { method: 'POST', body: JSON.stringify(body) }),
+    removerTombamento: (numero, id)  => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos/${id}`, { method: 'DELETE' }),
+    enviarFoto:       (numero, id, blob) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos/${id}/foto`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } }),
 
     listarEventos: (numero) => SitaAPI._fetch(`/api/documentos/${numero}/eventos`),
 
@@ -231,6 +245,7 @@ window.SitaHelpers = {
         return { nome, cor };
     },
     podeDespachar() { return ['GESTAO', 'BACKOFFICE'].includes(String(SitaAuth.perfil()).toUpperCase()); },
+    aguardando(doc) { return doc.etapa_atual === 3 && doc.tag === 'AGUARDANDO_VALIDACAO' && doc.status !== 'ARQUIVADO'; },
 
     // ===== CAMINHÕES =====
     CAMINHOES: [
@@ -449,7 +464,7 @@ window.SitaIndex = {
         return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
             title="${v.nome}${semLista ? ' · fora de programação sem lista de separação' : ''}"
             onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
-            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.esc(doc.obra)}</span>
+            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>
         </div>`;
     },
 
@@ -705,6 +720,7 @@ window.SitaEsteira = {
             <div class="esteira-card ${arquivado ? 'esteira-card-arq' : ''}" style="border-left-color:${cor}" onclick="abrirDocumentoSita(${doc.numero})">
                 <div class="esteira-card-num">${doc.obra}</div>
                 <div class="esteira-card-sub">#${String(doc.numero).padStart(4,'0')} · ${doc.data_programacao}</div>
+                ${SitaHelpers.aguardando(doc) ? '<div class="aviso-validar">🔔 Aguardando validação</div>' : ''}
                 ${subsHTML}
             </div>
         `;
@@ -796,8 +812,8 @@ window.SitaSeparacao = {
     aSeparar(d) { return (d.itens || []).filter(i => (i.qtd_programada || 0) + (i.qtd_aditivo_saida || 0) > 0); },
 
     // Layout do formulário MGM em xlsx, só a lista (assinaturas são no sistema). O cabeçalho repete em todas as páginas.
-    imprimir(numero) {
-        const d = this.docs.find(x => x.numero === numero);
+    imprimir(alvo) {
+        const d = typeof alvo === 'object' ? alvo : this.docs.find(x => x.numero === alvo);
         if (!d) return;
         const esc = SitaHelpers.esc, itens = this.aSeparar(d);
         const w = window.open('', '_blank');
@@ -812,7 +828,9 @@ window.SitaSeparacao = {
             const fora = i.status_item === 'FORA';
             const aditivo = (Number(i.qtd_aditivo_saida) || 0) + (fora ? Number(i.qtd_programada) || 0 : 0);
             const rma = fora ? 0 : i.qtd_programada;
-            return `<tr><td>${n + 1}</td><td>${esc(i.codigo)}</td><td class="e">${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+            const tombs = (d.tombamentos || []).filter(t => t.item_id === i.id).map(t => `<div class="tb">${t.tipo === 'BOBINA' ? 'BOBINA' : 'TOMB.'} ${esc(t.tombamento)}${
+                t.numero_serie ? ` · SÉRIE ${esc(t.numero_serie)}` : ''}${t.tipo === 'BOBINA' ? ` (${t.quantidade} ${esc(i.unidade)})` : ''}</div>`).join('');
+            return `<tr><td>${n + 1}</td><td>${esc(i.codigo)}</td><td class="e">${esc(i.descricao)}${tombs}</td><td>${esc(i.unidade)}</td>
                 <td>${aditivo || ''}</td><td>${rma || ''}</td><td>${i.qtd_separada || ''}</td></tr>`;
         }).join('');
         w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>MGM - Obra ${esc(d.obra)} (${data(d.data_programacao).replace(/\//g, '.')})</title><style>
@@ -822,6 +840,7 @@ window.SitaSeparacao = {
             table { width: 100%; border-collapse: collapse; table-layout: fixed; }
             th, td { border: 1px solid #000; padding: 1px 3px; text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
             td.e { text-align: left; font-size: 7pt; }
+            .tb { font-weight: bold; }
             tbody td { height: 4.8mm; }
             tr { break-inside: avoid; }
             .cab td { height: 5.4mm; text-align: left; border: 1px solid #000; }
@@ -868,11 +887,16 @@ window.SitaSeparacao = {
                 return;
             }
             // gestão vê o painel de todos: agrupado por separador
-            const gestao = String(SitaAuth.perfil()).toUpperCase() === 'GESTAO';
+            const gestao = SitaHelpers.podeDespachar(); // gestão e backoffice veem todos
             const quem = d => d.separador_nome || d.separador || '—';
             const subtitulo = document.querySelector('.page-header small');
             if (gestao && subtitulo) subtitulo.textContent = 'todos os separadores';
             if (gestao) docs.sort((a, b) => quem(a).localeCompare(quem(b)));
+            const hint = document.getElementById('sepHint');
+            const aValidar = gestao ? docs.filter(d => SitaHelpers.aguardando(d)) : [];
+            hint.style.display = aValidar.length ? 'block' : 'none';
+            const semFoto = d => (d.tombamentos || []).filter(t => !t.foto_key).length;
+            hint.textContent = `🔔 Aguardando sua validação: ${aValidar.map(d => `obra ${d.obra}${semFoto(d) ? ` (📷 ${semFoto(d)} sem foto)` : ''}`).join(', ')}`;
             let grupo = null;
             cont.innerHTML = docs.map(d => {
                 let titulo = '';
@@ -883,7 +907,7 @@ window.SitaSeparacao = {
                 const itens = d.itens || [];
                 const separados = itens.filter(i => (i.qtd_separada || 0) > 0).length;
                 const pct = itens.length > 0 ? Math.round((separados / itens.length) * 100) : 0;
-                const devolvida = (d.subetapas || []).some(s => s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA' && s.concluida);
+                const situacao = d.tag === 'SEPARADO' ? '✅ SEPARADO' : SitaHelpers.aguardando(d) ? '🔔 AGUARDANDO VALIDAÇÃO' : '⏳ EM SEPARAÇÃO';
                 return titulo + `
                     <div class="sep-card" onclick="SitaSeparacao.abrirDrawer(${d.numero})">
                         <div class="sep-card-top">
@@ -891,11 +915,12 @@ window.SitaSeparacao = {
                                 <div class="sep-card-num">#${String(d.numero).padStart(4,'0')}</div>
                                 <div class="sep-card-obra">Obra ${SitaHelpers.esc(d.obra)}</div>
                             </div>
-                            <span class="sep-card-tag">${devolvida ? '✅ SEPARADO' : '⏳ EM SEPARAÇÃO'}</span>
+                            <span class="sep-card-tag">${situacao}</span>
                         </div>
                         <div class="sep-card-meta">
                             <span>📅 Saída: ${SitaHelpers.dataBR(d.data_programacao)}</span>
                             <span>📦 ${this.aSeparar(d).length} itens para separar</span>
+                            ${(d.tombamentos || []).some(t => !t.foto_key) ? `<span class="aviso-validar">📷 ${d.tombamentos.filter(t => !t.foto_key).length} sem foto</span>` : ''}
                             <span>👷 ${SitaHelpers.esc(d.separador_nome || d.separador || '—')}</span>
                         </div>
                         <div class="sep-card-progress">
@@ -911,90 +936,298 @@ window.SitaSeparacao = {
         }
     },
 
-    async abrirDrawer(numero) {
-        try { this.docAtual = await SitaAPI.buscar(numero); }
-        catch (e) { alert(e.message); return; }
+    // ===== Tela de preenchimento: tudo fica em rascunho na tela até "Salvar" =====
+    rascunho: null,
 
-        const drawer = document.getElementById('sepDrawer');
-        const inner = document.getElementById('sepDrawerInner');
+    async abrirDrawer(numero) {
+        let doc;
+        try { doc = await SitaAPI.buscar(numero); }
+        catch (e) { alert(e.message); return; }
+        const marcadas = this.docAtual?.numero === numero ? this.rascunho.bobinas : new Set();
+        this.docAtual = doc;
+
+        const separada = doc.tag === 'SEPARADO', aguardando = SitaHelpers.aguardando(doc), backoffice = SitaHelpers.podeDespachar();
+        this.editavel = !separada && (!aguardando || backoffice);
+        (doc.tombamentos || []).forEach(t => marcadas.add(t.item_id));
+        this.rascunho = {
+            bobinas: marcadas, chave: 0, sujos: new Set(),
+            itens: Object.fromEntries((doc.itens || []).map(i => [i.id, { sep: Number(i.qtd_separada) || 0, falta: Number(i.qtd_falta) || 0 }])),
+            slots: (doc.tombamentos || []).map(t => ({ chave: `t${t.id}`, id: t.id, item_id: t.item_id, tombamento: t.tombamento,
+                numero_serie: t.numero_serie, quantidade: t.tipo === 'BOBINA' ? t.quantidade || '' : '', temFoto: !!t.foto_key }))
+        };
+        this.desenhar();
+    },
+
+    desenhar() {
+        const doc = this.docAtual, esc = SitaHelpers.esc, itens = this.aSeparar(doc);
+        const separada = doc.tag === 'SEPARADO', aguardando = SitaHelpers.aguardando(doc), backoffice = SitaHelpers.podeDespachar();
+        const drawer = document.getElementById('sepDrawer'), inner = document.getElementById('sepDrawerInner');
         drawer.style.display = 'block';
 
-        const itens = this.docAtual.itens || [];
-        const devolvida = (this.docAtual.subetapas || []).some(s => s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA' && s.concluida);
+        const aviso = separada ? ['ok', '✅ Separação validada.']
+            : aguardando ? ['alerta', backoffice ? '🔔 Devolvida pelo separador. Confira com a lista impressa, complete o que faltar e valide.' : '🔔 Lista devolvida. Aguardando o backoffice.']
+            : null;
 
         inner.innerHTML = `
-            <div class="sep-drawer-header">
-                <div class="sep-drawer-title">#${String(this.docAtual.numero).padStart(4,'0')} — Obra ${this.docAtual.obra}</div>
-                <button class="sep-drawer-close" onclick="SitaSeparacao.fecharDrawer()">✕</button>
+            <header class="sp-topo">
+                <div>
+                    <div class="sp-titulo">Obra ${esc(doc.obra)}</div>
+                    <div class="sp-sub">#${String(doc.numero).padStart(4,'0')} · saída ${SitaHelpers.dataBR(doc.data_programacao)} · ${esc(doc.separador_nome || doc.separador || '—')}</div>
+                </div>
+                <button type="button" class="sep-drawer-close" data-acao="fechar" aria-label="Fechar">✕</button>
+            </header>
+            <div class="sp-progresso"><div class="sp-barra"><div id="spBarra"></div></div><span id="spContagem"></span></div>
+            <div class="sp-ferramentas">
+                <label class="sp-filtro"><input type="checkbox" data-acao="so-pendentes"> Mostrar só pendentes</label>
+                <button type="button" class="btn-limpar-filtros" data-acao="imprimir">🖨️ Imprimir</button>
+                <button type="button" class="btn-limpar-filtros" data-acao="detalhes">📄 Detalhes</button>
             </div>
-            <div class="sep-drawer-meta">
-                <span>📅 Saída: ${SitaHelpers.dataBR(this.docAtual.data_programacao)}</span>
-                <span>👷 ${SitaHelpers.esc(this.docAtual.separador_nome || this.docAtual.separador || '—')}</span>
-                <button type="button" class="btn-limpar-filtros" onclick="abrirDocumentoSita(${this.docAtual.numero})">📄 Detalhes da obra</button>
-                <button type="button" class="btn-limpar-filtros" onclick="SitaSeparacao.imprimir(${this.docAtual.numero})">🖨️ Imprimir / PDF</button>
-                ${devolvida ? `<span class="text-success">✅ Lista já devolvida</span>` : ''}
-            </div>
-            ${SitaAssinatura.html(this.docAtual, 'SEPARACAO')}
-            <div class="tabela-wrapper">
-                <table class="relatorio-tabela">
-                    <thead>
-                        <tr>
-                            <th style="width:36px">#</th>
-                            <th style="width:100px">Código</th>
-                            <th>Descrição</th>
-                            <th style="width:50px">UN</th>
-                            <th style="width:70px">Base</th>
-                            <th style="width:70px">Aditivo</th>
-                            <th style="width:90px">Separada</th>
-                            <th style="width:80px">Falta</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${itens.map((it, idx) => `
-                            <tr>
-                                <td class="text-center text-muted">${idx + 1}</td>
-                                <td>${it.codigo}</td>
-                                <td>${(it.descricao || '').replace(/</g, '&lt;')}</td>
-                                <td class="text-center">${it.unidade || ''}</td>
-                                <td class="text-right">${it.qtd_programada || 0}</td>
-                                <td class="text-right">${it.qtd_aditivo_saida || 0}</td>
-                                <td>
-                                    <input type="number" class="input-tabela num" value="${it.qtd_separada || 0}" step="any" min="0"
-                                        ${devolvida ? 'disabled' : ''}
-                                        onchange="SitaSeparacao.salvarSeparada(${it.id}, parseFloat(this.value)||0)">
-                                </td>
-                                <td>
-                                    <input type="number" class="input-tabela num" value="${it.qtd_falta || 0}" step="any" min="0"
-                                        ${devolvida ? 'disabled' : ''}
-                                        onchange="SitaSeparacao.salvarFalta(${it.id}, parseFloat(this.value)||0)">
-                                </td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-            <div class="sep-footer">
-                ${!devolvida ? `
-                    <button class="btn-filtrar" onclick="SitaSeparacao.devolverLista()">↩️ Devolver como Separada</button>
-                ` : `<span class="text-success text-bold">✅ Lista devolvida — aguardando backoffice</span>`}
-            </div>
-        `;
+            ${aviso ? `<div class="sp-aviso ${aviso[0]}">${aviso[1]}</div>` : ''}
+            ${SitaAssinatura.html(doc, 'SEPARACAO')}
+            <div class="sp-itens">${itens.map((it, n) => this.cartao(it, n)).join('')}</div>
+            <footer class="sp-rodape">
+                <span id="spEstado" role="status"></span>
+                <div class="sp-botoes">
+                    ${this.editavel ? `<button type="button" class="sp-btn" data-acao="salvar">💾 Salvar</button>` : ''}
+                    ${!separada && !aguardando && !backoffice ? `<button type="button" class="sp-btn principal" data-acao="devolver">↩️ Devolver como separada</button>` : ''}
+                    ${(aguardando || separada) && backoffice ? `<button type="button" class="sp-btn" data-acao="reabrir">✏️ Devolver ao separador</button>` : ''}
+                    ${!separada && backoffice ? `<button type="button" class="sp-btn principal" data-acao="validar">✅ Validar separação</button>` : ''}
+                </div>
+            </footer>`;
+
+        itens.forEach(it => this.atualizarCartao(it.id, true));
+        this.atualizarResumo();
+        inner.oninput = e => this.aoDigitar(e);
+        inner.onchange = e => this.aoMudar(e);
+        inner.onclick = e => this.aoClicar(e);
     },
 
-    fecharDrawer() {
-        document.getElementById('sepDrawer').style.display = 'none';
-        this.docAtual = null;
-        this.carregarLista();
+    cartao(it, n) {
+        const esc = SitaHelpers.esc, r = this.rascunho.itens[it.id], trava = this.editavel ? '' : 'disabled';
+        const pedido = (Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0);
+        const campo = (nome, rotulo, valor) => `<label>${rotulo}<input type="number" inputmode="decimal" step="any" min="0" placeholder="0" data-campo="${nome}" value="${valor || ''}" ${trava}></label>`;
+        return `<article class="sp-item" data-item="${it.id}">
+            <div class="sp-item-topo">
+                <div><div class="sp-desc">${esc(it.descricao)}</div><div class="sp-cod">${n + 1} · código ${esc(it.codigo)}${Number(it.qtd_aditivo_saida) ? ` · inclui ${it.qtd_aditivo_saida} de aditivo` : ''}</div></div>
+                <div class="sp-pedido"><strong>${pedido}</strong><span>${esc(it.unidade)}</span></div>
+            </div>
+            <div class="sp-qtd">
+                ${campo('sep', 'Separado', r.sep)}
+                ${campo('falta', 'Faltou', r.falta)}
+                ${this.editavel ? `<button type="button" class="sp-btn tudo" data-acao="tudo">✓ Separei tudo</button>
+                <button type="button" class="sp-btn faltou" data-acao="faltou" hidden></button>` : ''}
+                <span class="sp-chip"></span>
+            </div>
+            ${it.tipo_tombamento === 'BOBINA' ? `<label class="sp-filtro"><input type="checkbox" data-acao="bobina" ${this.rascunho.bobinas.has(it.id) ? 'checked' : ''} ${trava}> Saiu bobina inteira (tem tombamento)</label>` : ''}
+            ${it.tipo_tombamento ? `<div class="sp-slots"></div>` : ''}
+        </article>`;
     },
-    async salvarSeparada(itemId, valor) {
-        try { await SitaAPI.atualizarItem(this.docAtual.numero, itemId, { qtd_separada: valor }); }
-        catch (e) { alert(e.message); }
+
+    // Um campo de tombamento por unidade separada; na bobina, quantas forem informadas.
+    ajustarSlots(it) {
+        const d = this.rascunho, tipo = it.tipo_tombamento;
+        const vazio = s => !s.id && !s.foto && !s.tombamento && !s.numero_serie && !s.quantidade;
+        const meus = () => d.slots.filter(s => s.item_id === it.id && !s.removido);
+        const alvo = !this.editavel ? 0 : tipo === 'BOBINA' ? (d.bobinas.has(it.id) ? 1 : 0) : Math.min(Math.floor(d.itens[it.id].sep), 200);
+        while (meus().length < alvo) d.slots.push({ chave: `n${++d.chave}`, item_id: it.id, tombamento: '', numero_serie: '', quantidade: '' });
+        // quantidade diminuiu: some só o que ainda está em branco
+        if (tipo !== 'BOBINA') for (const s of meus().reverse()) if (meus().length > alvo && vazio(s)) d.slots.splice(d.slots.indexOf(s), 1);
+        return tipo === 'BOBINA' && !d.bobinas.has(it.id) ? [] : meus();
     },
-    async salvarFalta(itemId, valor) {
-        try { await SitaAPI.atualizarItem(this.docAtual.numero, itemId, { qtd_falta: valor }); }
-        catch (e) { alert(e.message); }
+
+    slotsHTML(it) {
+        const esc = SitaHelpers.esc, bobina = it.tipo_tombamento === 'BOBINA', trava = this.editavel ? '' : 'disabled';
+        const meus = this.ajustarSlots(it);
+        const campo = (s, nome, rotulo, tipo = 'text') => `<label>${rotulo}<input type="${tipo}" ${tipo === 'number' ? 'step="any" min="0"' : 'maxlength="40" autocapitalize="characters"'} data-slot="${s.chave}" data-nome="${nome}" value="${esc(s[nome])}" ${trava}></label>`;
+        return meus.map((s, n) => `<div class="sp-slot">
+            <div class="sp-slot-titulo">🏷️ ${SitaTombamentos.ROTULO[it.tipo_tombamento]} ${n + 1}</div>
+            ${campo(s, 'tombamento', 'Tombamento')}
+            ${bobina ? campo(s, 'quantidade', `Quantidade (${esc(it.unidade)})`, 'number') : campo(s, 'numero_serie', 'Nº de série')}
+            <div class="sp-foto">
+                ${s.url ? `<img src="${s.url}" alt="Foto a enviar">` : ''}
+                <span class="sp-foto-estado ${s.foto || s.temFoto ? 'ok' : ''}">${s.foto ? '📷 foto pronta para salvar' : s.temFoto ? '📷 foto salva' : '📷 sem foto'}</span>
+                ${s.temFoto && !s.foto ? `<button type="button" class="sp-btn" data-ver="${s.id}">Ver</button>` : ''}
+                ${this.editavel ? `<label class="sp-btn">${s.foto || s.temFoto ? 'Trocar foto' : 'Anexar foto'}<input type="file" accept="image/*" data-foto="${s.chave}" hidden></label>
+                <button type="button" class="sp-btn perigo" data-remover="${s.chave}">Remover</button>` : ''}
+            </div>
+        </div>`).join('')
+            + (bobina && this.editavel && meus.length ? `<button type="button" class="sp-btn" data-acao="mais-bobina">➕ Outra bobina</button>` : '')
+            + (!bobina && !meus.length && this.editavel ? '<p class="sp-dica">Informe o separado para abrir os campos de tombamento.</p>' : '');
     },
+
+    atualizarCartao(itemId, comSlots) {
+        const cartao = document.querySelector(`.sp-item[data-item="${itemId}"]`);
+        const it = this.docAtual.itens.find(i => i.id === itemId);
+        if (!cartao || !it) return;
+        const r = this.rascunho.itens[itemId];
+        const resta = +((Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0) - r.sep - r.falta).toFixed(3);
+        if (comSlots && it.tipo_tombamento) cartao.querySelector('.sp-slots').innerHTML = this.slotsHTML(it);
+        const estado = resta > 0 ? ['pendente', 'Pendente'] : r.falta > 0 ? ['falta', 'Com falta'] : ['ok', 'Separado'];
+        cartao.dataset.estado = estado[0];
+        cartao.querySelector('.sp-chip').textContent = estado[1];
+        const faltou = cartao.querySelector('.faltou');
+        if (faltou) { faltou.hidden = !(resta > 0 && r.sep > 0); faltou.textContent = `Marcar falta de ${resta}`; }
+    },
+
+    sujo() { return !!this.rascunho && (this.rascunho.sujos.size > 0 || this.rascunho.slots.some(s => s.sujo || s.removido)); },
+
+    atualizarResumo() {
+        const cartoes = [...document.querySelectorAll('.sp-item')];
+        const feitos = cartoes.filter(c => c.dataset.estado !== 'pendente').length;
+        document.getElementById('spBarra').style.width = `${cartoes.length ? (feitos / cartoes.length) * 100 : 0}%`;
+        document.getElementById('spContagem').textContent = `${feitos} de ${cartoes.length} itens`;
+        const estado = document.getElementById('spEstado');
+        estado.textContent = !this.editavel ? '' : this.sujo() ? '● Alterações não salvas' : '✓ Tudo salvo';
+        estado.className = this.sujo() ? 'sujo' : '';
+    },
+
+    definir(itemId, campo, valor) {
+        const r = this.rascunho.itens[itemId];
+        r[campo] = Math.max(0, valor || 0);
+        this.rascunho.sujos.add(itemId);
+        const input = document.querySelector(`.sp-item[data-item="${itemId}"] [data-campo="${campo}"]`);
+        if (input && document.activeElement !== input) input.value = r[campo] || '';
+    },
+
+    aoDigitar(e) {
+        const el = e.target, cartao = el.closest('.sp-item');
+        if (el.dataset.campo) {
+            this.definir(+cartao.dataset.item, el.dataset.campo, parseFloat(el.value));
+            this.atualizarCartao(+cartao.dataset.item, false);
+        } else if (el.dataset.slot) {
+            const s = this.rascunho.slots.find(x => x.chave === el.dataset.slot);
+            s[el.dataset.nome] = el.value;
+            s.sujo = true;
+        } else return;
+        this.atualizarResumo();
+    },
+
+    async aoMudar(e) {
+        const el = e.target, cartao = el.closest('.sp-item');
+        if (el.dataset.campo === 'sep') this.atualizarCartao(+cartao.dataset.item, true); // abre os campos de tombamento
+        else if (el.dataset.acao === 'so-pendentes') document.querySelector('.sp-itens').classList.toggle('so-pendentes', el.checked);
+        else if (el.dataset.acao === 'bobina') {
+            const id = +cartao.dataset.item;
+            if (!el.checked && this.rascunho.slots.some(s => s.item_id === id && !s.removido && (s.id || s.tombamento || s.foto))) {
+                el.checked = true;
+                alert('Remova os tombamentos deste item antes de desmarcar.');
+                return;
+            }
+            this.rascunho.bobinas[el.checked ? 'add' : 'delete'](id);
+            if (!el.checked) this.rascunho.slots = this.rascunho.slots.filter(s => s.item_id !== id || s.id);
+            this.atualizarCartao(id, true);
+        } else if (el.dataset.foto && el.files[0]) {
+            const s = this.rascunho.slots.find(x => x.chave === el.dataset.foto);
+            try {
+                s.foto = await SitaTombamentos.comprimir(el.files[0]);
+                if (s.url) URL.revokeObjectURL(s.url);
+                s.url = URL.createObjectURL(s.foto);
+                s.sujo = true;
+            } catch (_) { alert('Não consegui ler essa imagem. Use JPG ou PNG.'); }
+            this.atualizarCartao(s.item_id, true);
+        } else return;
+        this.atualizarResumo();
+    },
+
+    aoClicar(e) {
+        const el = e.target.closest('[data-acao], [data-remover], [data-ver]');
+        if (!el || el.matches('input')) return;
+        if (el.dataset.ver) return SitaTombamentos.verFoto(this.docAtual.numero, el.dataset.ver);
+        const cartao = el.closest('.sp-item'), id = cartao && +cartao.dataset.item;
+        const acao = el.dataset.acao;
+        if (el.dataset.remover) {
+            const s = this.rascunho.slots.find(x => x.chave === el.dataset.remover);
+            if ((s.id || s.tombamento || s.foto) && !confirm('Remover este tombamento?')) return;
+            if (s.id) s.removido = true; else this.rascunho.slots.splice(this.rascunho.slots.indexOf(s), 1);
+            this.atualizarCartao(id, true);
+        } else if (acao === 'tudo' || acao === 'faltou') {
+            const it = this.docAtual.itens.find(i => i.id === id), r = this.rascunho.itens[id];
+            const pedido = (Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0);
+            if (acao === 'tudo') { this.definir(id, 'sep', pedido); this.definir(id, 'falta', 0); }
+            else this.definir(id, 'falta', +(pedido - r.sep).toFixed(3));
+            this.atualizarCartao(id, true);
+        } else if (acao === 'mais-bobina') {
+            this.rascunho.slots.push({ chave: `n${++this.rascunho.chave}`, item_id: id, tombamento: '', numero_serie: '', quantidade: '' });
+            this.atualizarCartao(id, true);
+        } else if (acao === 'fechar') return this.fecharDrawer();
+        else if (acao === 'detalhes') return abrirDocumentoSita(this.docAtual.numero);
+        else if (acao === 'imprimir') {
+            if (this.sujo()) return alert('Salve antes de imprimir, para o papel sair com o que está na tela.');
+            return this.imprimir(this.docAtual);
+        } else if (acao === 'salvar') return this.salvar();
+        else if (acao === 'devolver') return this.devolverLista();
+        else if (acao === 'validar') return this.validar();
+        else if (acao === 'reabrir') return this.reabrir();
+        else return;
+        this.atualizarResumo();
+    },
+
+    // Grava tudo que está no rascunho. O que falhar continua na tela para tentar de novo.
+    async salvar() {
+        if (this.salvando) return false;
+        this.salvando = true;
+        const d = this.rascunho, numero = this.docAtual.numero, erros = [];
+        const tentar = async (itemId, acao) => {
+            try { await acao(); }
+            catch (e) { erros.push({ item_id: itemId, codigo: this.docAtual.itens.find(i => i.id === itemId)?.codigo, msg: e.message }); }
+        };
+        document.getElementById('spEstado').textContent = '⏳ Salvando...';
+        for (const s of d.slots.filter(s => s.removido)) await tentar(s.item_id, async () => {
+            await SitaAPI.removerTombamento(numero, s.id);
+            d.slots.splice(d.slots.indexOf(s), 1);
+        });
+        for (const id of [...d.sujos]) await tentar(id, async () => {
+            await SitaAPI.atualizarItem(numero, id, { qtd_separada: d.itens[id].sep, qtd_falta: d.itens[id].falta });
+            d.sujos.delete(id);
+        });
+        for (const s of d.slots.filter(s => s.sujo && !s.removido)) await tentar(s.item_id, async () => {
+            const corpo = { item_id: s.item_id, tombamento: s.tombamento, numero_serie: s.numero_serie, quantidade: s.quantidade };
+            if (s.id) await SitaAPI.atualizarTombamento(numero, s.id, corpo);
+            else if (s.tombamento || s.numero_serie || s.quantidade || s.foto) s.id = (await SitaAPI.criarTombamento(numero, corpo)).id;
+            if (s.foto) { await SitaAPI.enviarFoto(numero, s.id, s.foto); s.foto = null; s.temFoto = true; }
+            s.sujo = false;
+        });
+        this.salvando = false;
+        if (erros.length) { this.atualizarResumo(); this.popup('Parte não foi salva', erros); return false; }
+        await this.abrirDrawer(numero);
+        SitaHelpers.toast('Salvo!', 'sucesso');
+        return true;
+    },
+
+    popup(titulo, lista) {
+        const esc = SitaHelpers.esc, m = document.createElement('div');
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="alertdialog" aria-modal="true" aria-label="${esc(titulo)}">
+            <h3>⚠️ ${esc(titulo)}</h3>
+            <ul class="sp-pendencias">${lista.map(p => `<li><strong>${esc(p.descricao || `Código ${p.codigo}`)}</strong><span>${esc(p.msg)}</span></li>`).join('')}</ul>
+            <div class="assin-botoes"><button type="button" class="btn-filtrar">Voltar e preencher</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        const botao = m.querySelector('button');
+        botao.focus();
+        botao.onclick = () => {
+            m.remove();
+            document.querySelectorAll('.sp-item').forEach(c => c.classList.toggle('erro', lista.some(p => p.item_id === +c.dataset.item)));
+            document.querySelector('.sp-item.erro')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+    },
+
+    // Salva e pergunta ao servidor o que falta. Só segue se não faltar nada.
+    async conferir(comFoto) {
+        if (this.sujo() && !(await this.salvar())) return false;
+        const lista = (await SitaAPI.checarSeparacao(this.docAtual.numero, comFoto)).data;
+        for (const id of this.rascunho.bobinas) {
+            const it = this.docAtual.itens.find(i => i.id === id);
+            if (it && !(this.docAtual.tombamentos || []).some(t => t.item_id === id))
+                lista.push({ item_id: id, descricao: it.descricao, msg: 'marcado como bobina inteira, mas sem tombamento: preencha ou desmarque' });
+        }
+        if (lista.length) this.popup('Falta preencher', lista);
+        return !lista.length;
+    },
+
     async devolverLista() {
+        try { if (!(await this.conferir(false))) return; }
+        catch (e) { alert(e.message); return; }
         const numero = this.docAtual.numero;
         SitaAssinatura.abrir({
             titulo: `Devolver obra ${this.docAtual.obra} como separada`,
@@ -1004,8 +1237,32 @@ window.SitaSeparacao = {
                 await this.abrirDrawer(numero);
             }
         });
+    },
+
+    async validar() {
+        try {
+            if (!(await this.conferir(true))) return;
+            if (!confirm('Confirma que a separação confere com a lista impressa?')) return;
+            await SitaAPI.validarSeparacao(this.docAtual.numero);
+            await this.abrirDrawer(this.docAtual.numero);
+        } catch (e) { alert(e.message); }
+    },
+
+    async reabrir() {
+        if (this.sujo() && !(await this.salvar())) return;
+        try { await SitaAPI.reabrirSubetapa(this.docAtual.numero, 'ET3_DEVOLVER_LISTA_SISTEMA'); await this.abrirDrawer(this.docAtual.numero); }
+        catch (e) { alert(e.message); }
+    },
+
+    fecharDrawer() {
+        if (this.sujo() && !confirm('Há alterações não salvas. Fechar mesmo assim?')) return;
+        document.getElementById('sepDrawer').style.display = 'none';
+        this.docAtual = this.rascunho = null;
+        this.carregarLista();
     }
 };
+
+window.addEventListener('beforeunload', e => { if (window.SitaSeparacao.sujo()) e.preventDefault(); });
 
 // ============================================================
 // 11. MÓDULO: PENDÊNCIAS
@@ -1209,6 +1466,14 @@ window.SitaDocumento = {
             document.getElementById('docStepper').after(assin);
         }
         assin.innerHTML = SitaAssinatura.html(this.docAtual, 'SEPARACAO');
+        if (this.docAtual.etapa_atual >= 3) assin.insertAdjacentHTML('beforeend',
+            `<button type="button" class="btn-limpar-filtros" onclick="SitaSeparacao.imprimir(SitaDocumento.docAtual)">🖨️ Imprimir lista (com tombamentos)</button>`);
+        const comTomb = (this.docAtual.itens || []).filter(i => (this.docAtual.tombamentos || []).some(t => t.item_id === i.id));
+        if (comTomb.length) {
+            assin.insertAdjacentHTML('beforeend', `<details class="tomb-resumo" open><summary>🏷️ Materiais tombados desta obra</summary>${comTomb.map(i =>
+                `<div><strong>${SitaHelpers.esc(i.codigo)}</strong> ${SitaHelpers.esc(i.descricao)}${SitaTombamentos.html(this.docAtual, i)}</div>`).join('')}</details>`);
+            assin.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => SitaTombamentos.verFoto(this.docAtual.numero, b.dataset.ver));
+        }
 
         await this.renderEtapa();
         this.renderTimeline();
@@ -2178,7 +2443,7 @@ window.Etapa3 = {
         this.nomeUsuario = SitaAuth.nome();
 
         const tag = docAtual.tag || 'EM_SEPARACAO';
-        const tagLabel = tag === 'SEPARADO' ? '✓ SEPARADO' : '⏳ EM SEPARAÇÃO';
+        const tagLabel = tag === 'SEPARADO' ? '✓ SEPARADO' : tag === 'AGUARDANDO_VALIDACAO' ? '🔔 AGUARDANDO VALIDAÇÃO DO BACKOFFICE' : '⏳ EM SEPARAÇÃO';
         const tagCls = tag === 'SEPARADO' ? 'tag-separado' : 'tag-em-separacao';
 
         const sistemicos = docAtual.sistemicos || [];
@@ -2232,6 +2497,7 @@ window.Etapa3 = {
             </div>
 
             <div class="e3-subetapas" id="e3Subetapas"></div>
+            ${tag !== 'SEPARADO' && SitaHelpers.podeDespachar() ? `<button type="button" class="btn-filtrar" onclick="abrirSubSita('separacao.html', 'SITA · Separação')">📦 Preencher / validar na tela de Separação</button>` : ''}
 
             <div class="e3-footer">
                 <button class="btn-filtrar btn-success" ${podeAvancar ? '' : 'disabled'} onclick="Etapa3.avancar()">➡️ Avançar para Conferência</button>
@@ -2274,7 +2540,7 @@ window.Etapa3 = {
         const labels = {
             'ET3_REQUISITAR_SISTEMICO': '🧾 Requisitar material sistêmico (RMA base) — obrigatória',
             'ET3_ADITIVO_SAIDA':        '➕ Aditivo de saída — opcional (só BACKOFFICE/GESTÃO)',
-            'ET3_DEVOLVER_LISTA_SISTEMA': '↩️ Devolver lista de separação — obrigatória (só separador)'
+            'ET3_DEVOLVER_LISTA_SISTEMA': '↩️ Separação devolvida e validada pelo backoffice — obrigatória'
         };
         const perfilUser = (SitaAuth.perfil && SitaAuth.perfil() || '').toUpperCase();
         const ehBackoffice = perfilUser === 'BACKOFFICE' || perfilUser === 'GESTAO';
@@ -2296,7 +2562,7 @@ window.Etapa3 = {
                         <span class="subetapa-label">${label}</span>
                         ${ignorada ? `<span class="subetapa-meta">⏭ Ignorada (não se aplica)</span>` : ''}
                         ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : ''}
-                        ${bloqueada && !s.concluida ? `<span class="subetapa-restrita">🔒 ${restrita ? 'Só separador' : 'Só backoffice'}</span>` : ''}
+                        ${bloqueada && !s.concluida ? `<span class="subetapa-restrita">🔒 ${restrita ? 'Valide na tela de Separação' : 'Só backoffice'}</span>` : ''}
                         ${!s.concluida && !ignorada && !bloqueada && s.codigo === 'ET3_REQUISITAR_SISTEMICO' ? `<button class="subetapa-btn" onclick="Etapa3.abrirModalRMA()">Registrar</button>` : ''}
                         ${opcional && !s.concluida && !ignorada && ehBackoffice ? `
                             <button class="subetapa-btn" onclick="Etapa3.abrirModalAditivo()">Adicionar Aditivo</button>
@@ -3269,7 +3535,7 @@ window.Etapa6 = {
             nav.setAttribute('aria-label', 'Telas do SITA');
             // [página, ícone, nome, módulo de acesso (mesmo do menu da home)]
             [['index', '📅', 'Programação', 'programacao'], ['esteira', '🚦', 'Esteira', 'sita'], ['despacho', '📤', 'Despacho', 'despacho'], ['separacao', '📦', 'Separação', 'sita'], ['pendencias', '⚠️', 'Pendências', 'pendencias']]
-                .filter(([, , , modulo]) => window.authService?.podeAcessar(modulo))
+                .filter(([, , , modulo]) => SITA_LOCAL || window.authService?.podeAcessar(modulo))
                 .forEach(([p, icone, nome]) => {
                     const a = document.createElement('a');
                     a.href = `${p}.html`;
@@ -3279,6 +3545,15 @@ window.Etapa6 = {
                     nav.appendChild(a);
                 });
             header.insertAdjacentElement('afterend', nav);
+        }
+        if (SITA_LOCAL) {
+            const faixa = document.createElement('label');
+            faixa.className = 'sita-teste';
+            faixa.innerHTML = `MODO TESTE LOCAL — entrar como <select>${['GESTAO', 'BACKOFFICE', 'SEPARADOR'].map(p => `<option>${p}</option>`).join('')}</select>`;
+            const sel = faixa.querySelector('select');
+            sel.value = SitaAuth.perfil();
+            sel.onchange = () => { localStorage.setItem('sitaPerfilTeste', sel.value); location.reload(); };
+            document.body.prepend(faixa);
         }
         // o documento não recarrega sozinho, para não perder digitação em andamento
         const atualizar = { index: () => SitaIndex.render(), esteira: () => SitaEsteira.render(), despacho: () => SitaDespacho.render(),
@@ -3291,6 +3566,40 @@ window.Etapa6 = {
         }
     });
 })();
+// ============================================================
+// TOMBAMENTOS (transformador, medidor e bobina) + foto
+// ============================================================
+window.SitaTombamentos = {
+    ROTULO: { TRANSFORMADOR: 'Transformador', MEDIDOR: 'Medidor', BOBINA: 'Bobina inteira' },
+
+    html(doc, item) {
+        const esc = SitaHelpers.esc;
+        return `<div class="tomb-bloco">${(doc.tombamentos || []).filter(t => t.item_id === item.id).map(t => `<span class="tomb">
+            🏷️ <strong>${esc(t.tombamento || '(sem número)')}</strong>${t.numero_serie ? ` · série ${esc(t.numero_serie)}` : ''}${t.tipo === 'BOBINA' ? ` · ${t.quantidade} ${esc(item.unidade)}` : ''}
+            ${t.foto_key ? `<button type="button" data-ver="${t.id}">🖼️ Ver foto</button>` : '<span class="aviso-validar">📷 sem foto</span>'}
+        </span>`).join('')}</div>`;
+    },
+
+    // reduz a foto do celular (vários MB) para JPG de até 1600 px antes de enviar
+    async comprimir(arquivo) {
+        const img = await createImageBitmap(arquivo);
+        const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = img.width * escala;
+        c.height = img.height * escala;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.8));
+    },
+
+    // a foto só sai pela API (bucket privado), por isso não é um <img src>
+    async verFoto(numero, id) {
+        const aba = window.open('', '_blank');
+        const r = await fetch(`${SITA_CONFIG.API_URL}/api/documentos/${numero}/tombamentos/${id}/foto`, { headers: SitaAuth.headers() });
+        if (!r.ok || !aba) { aba?.close(); alert(aba ? 'Não foi possível abrir a foto.' : 'Libere os pop-ups para ver a foto.'); return; }
+        aba.location = URL.createObjectURL(await r.blob());
+    }
+};
+
 // ============================================================
 // ASSINATURA (mesmo modal da S.A. emergencial; gravada no próprio SITA)
 // Expedição e devolução reutilizam: basta outro "tipo".

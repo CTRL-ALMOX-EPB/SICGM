@@ -408,13 +408,20 @@ body, html {
     .user-mat { display: none; }
 }
 
+/* Menu lateral recolhível */
+.btn-menu { background: none; border: 0; color: inherit; font-size: 18px; width: 40px; height: 40px; border-radius: 6px; cursor: pointer; flex-shrink: 0; }
+.btn-menu:hover, .btn-menu:focus-visible { background: rgba(127, 127, 127, .2); }
+.body-wrapper.menu-fechado .sidebar { display: none; }
+.menu-fundo { display: none; }
+
 @media (max-width: 700px) {
-    .sidebar { width: 64px; }
-    .sidebar-section-title,
-    .depto-item .depto-name-text,
-    .depto-item .chevron,
-    .sidebar-fixed-item span { display: none; }
-    .depto-item { justify-content: center; padding: 14px 0; }
-    .sub-item, .sub-sub-item { padding: 8px 0; justify-content: center; }
-    .sub-item span, .sub-sub-item span { display: none; }
+    /* no celular o menu abre por cima, com os nomes, e o conteúdo usa a tela toda */
+    .body-wrapper { position: relative; }
+    .sidebar { position: absolute; top: 0; bottom: 0; left: 0; width: min(280px, 85vw); z-index: 1000; box-shadow: 4px 0 20px rgba(0, 0, 0, .35); }
+    .body-wrapper:not(.menu-fechado) .menu-fundo { display: block; position: absolute; inset: 0; z-index: 999; background: rgba(0, 0, 0, .45); }
+    .main-wrapper { min-width: 0; }
+    /* barra do topo cabe em 360 px */
+    .logo-top, .brand-name, .user-avatar, .user-info-top, .badges-top .badge-gestao { display: none; }
+    .btn-sair-top { font-size: 0; }
+    .btn-sair-top i { font-size: 14px; }
 }

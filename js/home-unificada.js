@@ -396,6 +396,26 @@ function renderizarSidebar() {
     sidebar.appendChild(ajudaWrap);
 }
 
+// Menu lateral recolhível. No computador a escolha fica salva; no celular ele abre por cima e fecha sozinho.
+const telaPequena = window.matchMedia('(max-width: 700px)');
+function mostrarMenu(aberto) {
+    document.querySelector('.body-wrapper').classList.toggle('menu-fechado', !aberto);
+    document.getElementById('btnMenu').setAttribute('aria-expanded', aberto);
+}
+function menuAberto() { return !document.querySelector('.body-wrapper').classList.contains('menu-fechado'); }
+(function iniciarMenu() {
+    const padrao = () => mostrarMenu(!telaPequena.matches && localStorage.getItem('menuFechado') !== '1');
+    padrao();
+    telaPequena.addEventListener('change', padrao);
+    document.getElementById('btnMenu').addEventListener('click', () => {
+        const abrir = !menuAberto();
+        mostrarMenu(abrir);
+        if (!telaPequena.matches) localStorage.setItem('menuFechado', abrir ? '0' : '1');
+    });
+    document.getElementById('menuFundo').addEventListener('click', () => mostrarMenu(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && telaPequena.matches) mostrarMenu(false); });
+})();
+
 function toggleDepartamento(deptoId) {
     const item = document.querySelector(`.depto-item[data-depto="${deptoId}"]`);
     const submenu = document.getElementById(`submenu-${deptoId}`);
@@ -450,6 +470,7 @@ function toggleAjudaSubmenu() {
 function abrirAba(link, titulo, tabId) {
     let linkFinal = String(link || '').replace(/^\/+/, '');
     if (ehPaginaRaiz(linkFinal)) return;
+    if (telaPequena.matches) mostrarMenu(false);
     const existente = abasAbertas.find(a => a.link === linkFinal);
     if (existente) { ativarAba(existente.id); return; }
 
@@ -661,7 +682,8 @@ async function marcarTodasNotifSino(e) {
 async function clicarNotifSino(id, protocolo, e) {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     await marcarUmaLidaSino(id);
-    if (protocolo) abrirAba(`chamados/index.html?busca=${encodeURIComponent(protocolo)}`, 'Chamados', 'chamados-fixo');
+    if (_sinoCache.find(n => n.id === id)?.tipo === 'SITA') abrirAba('sita/separacao.html', 'SITA · Separação', 'sita-separacao');
+    else if (protocolo) abrirAba(`chamados/index.html?busca=${encodeURIComponent(protocolo)}`, 'Chamados', 'chamados-fixo');
 }
 
 function atualizarBadgeSino(naoLidas) {
@@ -686,7 +708,7 @@ function formatarTempoRelativoSino(dataStr) {
 }
 
 function iconeNotifSino(tipo) {
-    return { 'CHAMADO_ABERTO': '🎫', 'CHAMADO_RESPONDIDO': '💬', 'CHAMADO_FECHADO': '✅', 'INFO': 'ℹ️' }[tipo] || '🔔';
+    return { 'CHAMADO_ABERTO': '🎫', 'CHAMADO_RESPONDIDO': '💬', 'CHAMADO_FECHADO': '✅', 'INFO': 'ℹ️', 'SITA': '📦' }[tipo] || '🔔';
 }
 
 function escapeHtmlSino(str) {
