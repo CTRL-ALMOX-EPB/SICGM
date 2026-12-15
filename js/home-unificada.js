@@ -92,7 +92,8 @@ const DASHBOARDS_DISPONIVEIS = [
     { nome: 'Aditivos Sistêmicos', link: 'dashboards/aditivos-sistemicos.html' },
     { nome: 'Aditivos Físicos', link: 'dashboards/aditivos-fisicos.html' },
     { nome: 'Pendência de Devolução', link: 'dashboards/pendencia-devolucao.html' },
-    { nome: 'Farol de Obras', link: 'dashboards/farol-obras.html' }
+    { nome: 'Farol de Obras', link: 'dashboards/farol-obras.html' },
+    { nome: 'Previsão de Materiais', link: 'dashboards/previsao-materiais.html' }
 ];
 
 const DEPARTAMENTOS_PROCESSOS = [

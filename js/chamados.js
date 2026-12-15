@@ -11,6 +11,7 @@ const TELAS_SISTEMA = [
     { arquivo: 'dashboards/aditivos-fisicos.html', titulo: 'Dashboard - Aditivos Físicos' },
     { arquivo: 'dashboards/aditivos-sistemicos.html', titulo: 'Dashboard - Aditivos Sistêmicos' },
     { arquivo: 'dashboards/farol-obras.html', titulo: 'Dashboard - Farol de Obras' },
+    { arquivo: 'dashboards/previsao-materiais.html', titulo: 'Dashboard - Previsão de Materiais' },
     { arquivo: 'dashboards/pendencia-devolucao.html', titulo: 'Dashboard - Pendência Devolução' },
     { arquivo: 'dashboards/pendencia-requisicao.html', titulo: 'Dashboard - Pendência Requisição' },
     { arquivo: 'gestao/admin.html', titulo: 'Gestão - Admin' },

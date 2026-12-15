@@ -1,0 +1,97 @@
+/* ============================================
+   DASHBOARD PREVISÃO DE MATERIAIS - Específicos
+   ============================================ */
+
+.pm-aviso {
+    background: #FFFAF0; border: 1px solid #ED8936; color: #975A16;
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;
+}
+
+.kpi-card.active { border-color: #4299E1; background: #EBF8FF; }
+
+/* Calendário da semana (mesma ideia do calendário de programação do SITA) */
+.pm-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #4A5568; margin-bottom: 12px; }
+.pm-bolinha { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+/* Esteira: os 8 dias dividem a largura da tela, sem rolagem para o lado */
+.dashboard-container { max-width: 1900px; padding-left: 12px; padding-right: 12px; }
+.pm-calendario { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1px solid #E2E8F0; border-radius: 10px; background: #fff; }
+.pm-dia { border-right: 1px solid #E2E8F0; display: flex; flex-direction: column; min-width: 0; }
+.pm-dia:last-child { border-right: none; }
+.pm-dia.hoje { background: #EBF8FF; border-top: 3px solid #4299E1; }
+.pm-dia.fimsemana .pm-dia-topo { background: #EDF2F7; }
+.pm-dia-topo { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #F7FAFC; border-bottom: 1px solid #E2E8F0; }
+.pm-dia-nome { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #718096; }
+.pm-dia-num { font-size: 16px; font-weight: 700; color: #2D3748; }
+.pm-dia-cont { font-size: 11px; color: #718096; font-weight: 600; }
+.pm-dia-corpo { padding: 5px; display: flex; flex-direction: column; gap: 5px; flex: 1; min-height: 160px; max-height: 75vh; overflow-y: auto; }
+.pm-dia-vazio { color: #A0AEC0; font-size: 12px; text-align: center; margin: auto; }
+
+.pm-card { text-align: left; font: inherit; width: 100%; background: #fff; border: 1px solid #E2E8F0; border-left: 4px solid #CBD5E0; border-radius: 8px; padding: 6px 7px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; transition: transform .15s, box-shadow .15s; }
+.pm-card:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(0, 0, 0, .1); }
+.pm-borda-ok { border-left-color: #48BB78; }
+.pm-borda-transito { border-left-color: #ED8936; }
+.pm-borda-falta { border-left-color: #E53E3E; }
+.pm-card-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12px; color: #2D3748; }
+.pm-hora { font-size: 11px; color: #718096; font-weight: 600; }
+.pm-etapa { font-size: 12px; font-weight: 700; color: #2B6CB0; line-height: 1.25; }
+.pm-etapa small { color: #718096; font-weight: 600; }
+.pm-etapa-grande { font-size: 16px; }
+.pm-status { align-self: flex-start; background: #E9D8FD; color: #553C9A; border-radius: 8px; padding: 2px 7px; font-size: 10.5px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.pm-status-grande { font-size: 13px; padding: 3px 12px; }
+.pm-card-obs { font-size: 10.5px; color: #4A5568; background: #FFFAF0; border-left: 3px solid #ED8936; border-radius: 4px; padding: 4px 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pm-card-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 6px; font-size: 10.5px; color: #718096; }
+
+/* Janela de detalhes da obra */
+.pm-modal { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
+.pm-modal.aberto { display: flex; }
+.pm-modal-caixa { position: relative; background: #fff; border-radius: 12px; width: 100%; max-width: 980px; max-height: 92vh; overflow-y: auto; padding: 20px; }
+.pm-modal-fechar { position: absolute; top: 10px; right: 12px; border: 0; background: #EDF2F7; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; font-size: 14px; }
+.pm-modal-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-right: 40px; margin-bottom: 14px; }
+.pm-modal-obra { font-size: 22px; font-weight: 800; color: #2D3748; }
+.pm-modal-data { font-size: 13px; color: #718096; }
+.pm-bloco { margin-bottom: 14px; }
+.pm-rotulo { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #718096; margin-bottom: 4px; }
+.pm-obs { background: #FFFAF0; border-left: 4px solid #ED8936; border-radius: 6px; padding: 10px 12px; font-size: 13px; color: #2D3748; white-space: pre-line; }
+.pm-outra { font-size: 12px; color: #4A5568; padding: 2px 0; }
+
+/* Selos */
+.pm-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pm-ok { background: #C6F6D5; color: #276749; }
+.pm-transito { background: #FEEBC8; color: #9C4221; }
+.pm-falta { background: #FED7D7; color: #9B2C2C; }
+.pm-sem { background: #EDF2F7; color: #4A5568; }
+.pm-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
+.pm-tag-transito { background: #BEE3F8; color: #2A4365; }
+.pm-tag-warn { background: #FEFCBF; color: #975A16; }
+.pm-vermelho { color: #E53E3E; }
+.pm-vazio { color: #718096; font-size: 13px; padding: 8px 0; }
+
+/* Tabelas */
+.pm-tabela-wrap { overflow-x: auto; }
+.pm-tabela { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pm-tabela th { text-align: left; background: #F7FAFC; color: #4A5568; padding: 8px; border-bottom: 2px solid #E2E8F0; white-space: nowrap; }
+.pm-tabela td { padding: 7px 8px; border-bottom: 1px solid #EDF2F7; vertical-align: top; }
+.pm-tabela .pm-n, .pm-tabela th:nth-child(n+4) { text-align: right; }
+.pm-linha-falta { background: #FFF5F5; }
+.pm-linha-transito { background: #FFFAF0; }
+
+@media (max-width: 1100px) {
+    .pm-calendario { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .pm-dia:nth-child(4n) { border-right: none; }
+    .pm-dia:nth-child(-n+4) { border-bottom: 1px solid #E2E8F0; }
+}
+@media (max-width: 640px) {
+    .pm-calendario { grid-template-columns: 1fr; }
+    .pm-dia { border-right: none; border-bottom: 1px solid #E2E8F0; }
+    .pm-modal { padding: 0; align-items: stretch; }
+    .pm-modal-caixa { max-width: none; max-height: none; border-radius: 0; padding: 16px; }
+}
+
+/* Celular: tabela vira lista de cartões com o rótulo de cada campo */
+@media (max-width: 768px) {
+    .pm-tabela thead { display: none; }
+    .pm-tabela, .pm-tabela tbody, .pm-tabela tr, .pm-tabela td { display: block; width: 100%; }
+    .pm-tabela tr { border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 8px; padding: 6px 8px; }
+    .pm-tabela td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0; text-align: right !important; }
+    .pm-tabela td::before { content: attr(data-l); color: #718096; font-weight: 600; text-align: left; flex-shrink: 0; }
+}

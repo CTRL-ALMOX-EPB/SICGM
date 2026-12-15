@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Previsão de Materiais</title>
+    <link rel="icon" href="../assets/img/favicon.ico">
+
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/design-system.css">
+    <link rel="stylesheet" href="../css/dashboards-common.css">
+    <link rel="stylesheet" href="../css/dashboards-previsao-materiais.css">
+    <link rel="stylesheet" href="../css/chamados.css">
+</head>
+<body>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Carregando previsão de materiais...</div>
+    </div>
+
+    <div class="dashboard-container" id="dashboardContent" style="display: none;">
+        <div class="page-header">
+            <div class="header-left">
+                <img src="../assets/img/logo-control.png" alt="Logo SITA" class="logo-empresa">
+                <h1>
+                    📦 Previsão de Materiais
+                    <small>Obras dos próximos 7 dias × estoque e materiais em trânsito</small>
+                </h1>
+            </div>
+            <div class="header-right">
+                <div class="user-info">
+                    <div class="user-details">
+                        <span class="user-name" id="userName">Carregando...</span>
+                        <span class="user-matricula" id="userMatricula">Matrícula: ---</span>
+                    </div>
+                    <span class="user-perfil" id="userPerfil">GESTÃO</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="filters-bar">
+            <div class="filter-group">
+                <label>📅 Janela:</label>
+                <span id="pmJanela">---</span>
+            </div>
+            <div class="filter-group">
+                <label>🏗️ Obra:</label>
+                <input type="text" id="pmFiltroObra" placeholder="Número da obra...">
+            </div>
+            <div class="filter-group">
+                <label>🔎 Material:</label>
+                <input type="text" id="pmFiltroMaterial" placeholder="Código ou descrição...">
+            </div>
+            <button class="btn-filter secondary" id="pmLimpar">🧹 Limpar</button>
+            <button class="btn-filter primary" id="pmRecarregar">🔄 Recarregar</button>
+            <span class="total-registros" id="pmTotal">0 obras</span>
+        </div>
+
+        <div class="kpi-grid" id="pmKpis"></div>
+
+        <div class="pm-aviso" id="pmAviso" style="display:none;"></div>
+
+        <div class="dashboard-card">
+            <h3>📅 Calendário da semana</h3>
+            <div class="pm-legenda">
+                <span><i class="pm-bolinha pm-ok"></i>Atendida</span>
+                <span><i class="pm-bolinha pm-transito"></i>Depende do trânsito</span>
+                <span><i class="pm-bolinha pm-falta"></i>Falta material</span>
+                <span><i class="pm-bolinha pm-sem"></i>Sem materiais na base</span>
+            </div>
+            <div id="pmObras" class="pm-calendario"></div>
+        </div>
+
+        <div class="dashboard-card">
+            <h3>⚠️ Materiais críticos</h3>
+            <div id="pmFaltas" class="pm-tabela-wrap"></div>
+        </div>
+    </div>
+
+    <div class="pm-modal" id="pmModal">
+        <div class="pm-modal-caixa">
+            <button type="button" class="pm-modal-fechar" aria-label="Fechar">✕</button>
+            <div id="pmModalCorpo"></div>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="../js/firebase-config.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/auth-service.js"></script>
+    <script src="../js/auth-helper.js"></script>
+    <script src="../js/script.js"></script>
+    <script src="../js/auth-global.js"></script>
+    <script src="../js/dashboards-common.js"></script>
+    <script src="../js/dashboards-previsao-materiais.js"></script>
+    <script src="../js/chamados.js" defer></script>
+    <script src="../js/iframe-nav.js"></script>
+</body>
+</html>
