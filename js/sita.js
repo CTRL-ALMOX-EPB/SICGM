@@ -1663,10 +1663,12 @@ window.Etapa2 = {
                 <input type="file" id="e2FileExcel" accept=".xlsx,.xls,.csv" style="display:none" onchange="Etapa2.importarExcel(event)">
                 <button class="btn-filtrar" onclick="document.getElementById('e2FileExcel').click()">📥 Importar Excel</button>
                 <button class="btn-limpar-filtros" onclick="Etapa2.adicionarLinha()">➕ Adicionar Item</button>
-                <button class="btn-limpar-filtros" onclick="Etapa2.compararOrcamento()">📊 Comparar com Orçamento</button>
+                <button class="btn-limpar-filtros" onclick="Etapa2.compararOrcamento(this)">📊 Comparar com Orçamento</button>
                 <span class="e2-info" id="e2Info">${this.itens.length} item(ns)</span>
                 <span class="e2-sujo-badge" id="e2SujoBadge" style="display:none">⚠ alterações não salvas</span>
             </div>
+
+            <div class="e2-aviso" id="e2Aviso"></div>
 
             <div class="bulk-actions-container" id="e2BulkActions"></div>
 
@@ -1695,7 +1697,6 @@ window.Etapa2 = {
             </div>
 
             <div class="e2-subetapas" id="e2Subetapas"></div>
-            <div class="e2-aviso" id="e2Aviso"></div>
 
             <div class="e2-salvar-bar">
                 <span class="e2-salvar-info" id="e2SalvarInfo"></span>
@@ -1768,7 +1769,7 @@ window.Etapa2 = {
         }
         tbody.innerHTML = arr.map((it, idx) => `
             <tr data-id="${it.id || ''}" data-idx="${idx}" class="${it.status_item === 'FORA' ? 'item-aditivo' : (it.status_item === 'EXCEDE' ? 'item-excede' : '')}">
-                <td class="text-center text-muted" title="${it.status_item === 'FORA' ? 'Aditivo ao orçamento' : (it.status_item === 'EXCEDE' ? 'Excede o saldo previsto' : '')}">${idx + 1}${it.status_item === 'FORA' ? ' ➕' : (it.status_item === 'EXCEDE' ? ' ⚠' : '')}</td>
+                <td class="text-center text-muted" title="${it.status_item === 'FORA' ? 'Aditivo ao orçamento' : (it.status_item === 'EXCEDE' ? 'Excede o previsto' : '')}">${idx + 1}${it.status_item === 'FORA' ? ' ➕' : (it.status_item === 'EXCEDE' ? ' ⚠' : '')}</td>
                 <td><input type="text" class="input-tabela" value="${it.codigo || ''}" oninput="Etapa2.aoDigitarCodigo(this, ${idx})" onblur="Etapa2.aoSairCodigo(this, ${idx})"></td>
                 <td><input type="text" class="input-tabela input-descricao" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly onclick="Etapa2.mostrarPopup(this)"></td>
                 <td><input type="text" class="input-tabela input-unidade text-center" value="${it.unidade || ''}" readonly></td>
@@ -2304,17 +2305,23 @@ window.Etapa2 = {
         return '';
     },
 
-    async compararOrcamento() {
+    async compararOrcamento(btn) {
         if (this.itens.length === 0) { alert('Adicione itens antes de comparar.'); return; }
         if (this.sujo) {
             if (!confirm('Você tem alterações não salvas. Deseja salvar antes de comparar?')) return;
             await this.salvarLista();
         }
+        const rotulo = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ Comparando...';
         try {
             const resp = await SitaAPI._fetch(`/api/documentos/${this.doc.numero}/comparar-orcamento`, { method: 'POST' });
             await this.recarregar();
             this.renderAvisoComparacao(resp.resumo);
+            const r = resp.resumo;
+            SitaHelpers.toast(`📊 Comparado: ${r.ok} OK, ${r.excede} excedem, ${r.fora} aditivo(s)`, 'sucesso');
         } catch (e) { alert(e.message); }
+        finally { btn.disabled = false; btn.textContent = rotulo; }
     },
 
     renderAvisoComparacao(r) {
