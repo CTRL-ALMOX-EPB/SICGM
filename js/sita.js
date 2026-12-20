@@ -985,9 +985,10 @@ window.SitaSeparacao = {
                 const itens = d.itens || [];
                 const separados = itens.filter(i => (i.qtd_separada || 0) > 0).length;
                 const pct = itens.length > 0 ? Math.round((separados / itens.length) * 100) : 0;
+                const estado = d.tag === 'SEPARADO' ? 'separado' : SitaHelpers.aguardando(d) ? 'aguardando' : 'separando';
                 const situacao = d.tag === 'SEPARADO' ? '✅ SEPARADO' : SitaHelpers.aguardando(d) ? '🔔 AGUARDANDO VALIDAÇÃO' : '⏳ EM SEPARAÇÃO';
                 return titulo + `
-                    <div class="sep-card" onclick="SitaSeparacao.abrirDrawer(${d.numero})">
+                    <div class="sep-card sep-${estado}" onclick="SitaSeparacao.abrirDrawer(${d.numero})">
                         <div class="sep-card-top">
                             <div>
                                 <div class="sep-card-num">#${String(d.numero).padStart(4,'0')}</div>
@@ -1048,8 +1049,9 @@ window.SitaSeparacao = {
             : null;
 
         inner.innerHTML = `
-            <header class="sp-topo">
+            <header class="sp-topo sep-${separada ? 'separado' : aguardando ? 'aguardando' : 'separando'}">
                 <div>
+                    <div class="sp-selo">${separada ? '✅ SEPARADO' : aguardando ? '🔔 AGUARDANDO VALIDAÇÃO' : '⏳ EM SEPARAÇÃO'}</div>
                     <div class="sp-titulo">Obra ${esc(doc.obra)}</div>
                     <div class="sp-sub">#${String(doc.numero).padStart(4,'0')} · saída ${SitaHelpers.dataBR(doc.data_programacao)} · ${esc(doc.separador_nome || doc.separador || '—')}</div>
                 </div>
@@ -2946,11 +2948,11 @@ window.Etapa4 = {
         tbody.innerHTML = arr.map((it, idx) => `
             <tr data-id="${it.id}">
                 <td class="text-center text-muted">${idx + 1}</td>
-                <td><input type="text" class="input-tabela" value="${it.codigo || ''}" readonly></td>
-                <td><input type="text" class="input-tabela" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly></td>
-                <td><input type="text" class="input-tabela text-center" value="${it.unidade || ''}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_programada || 0}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_separada || 0}" readonly></td>
+                <td>${SitaHelpers.esc(it.codigo)}</td>
+                <td>${SitaHelpers.esc(it.descricao)}</td>
+                <td class="text-center">${SitaHelpers.esc(it.unidade)}</td>
+                <td>${(Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0)}</td>
+                <td>${Number(it.qtd_separada) || 0}</td>
                 <td>${SitaHelpers.badgeStatus(it.status_item)}</td>
             </tr>
         `).join('');

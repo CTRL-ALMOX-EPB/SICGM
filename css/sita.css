@@ -3090,3 +3090,63 @@ tr.item-excede td { background: #fffbe6; }
 }
 .sp-ferramentas > button { width: auto; margin: 0; }
 @media (max-width: 600px) { .sp-ferramentas .sp-filtro { flex: 1 1 100%; } .sp-ferramentas > button { flex: 1; justify-content: center; } }
+
+/* Estado da separação: cor, faixa e selo, para não confundir separado com em separação */
+.sep-card.sep-separando { border: 2px solid #1d4ed8; border-left-width: 8px; }
+.sep-card.sep-aguardando { border: 2px solid #d97706; border-left-width: 8px; background: #fffbeb; }
+.sep-card.sep-separado { border: 2px solid #15803d; border-left-width: 8px; background: #dcfce7; }
+.sep-card .sep-card-tag { font-size: 12px; color: #fff; text-align: center; }
+.sep-separando .sep-card-tag { background: #1d4ed8; }
+.sep-aguardando .sep-card-tag { background: #b45309; }
+.sep-separado .sep-card-tag { background: #15803d; }
+.sep-separado .sep-card-progress-fill { background: #15803d; }
+.sp-topo { padding: 10px 12px; border-radius: 10px; color: #fff; }
+.sp-topo.sep-separando { background: #1d4ed8; }
+.sp-topo.sep-aguardando { background: #b45309; }
+.sp-topo.sep-separado { background: #15803d; }
+.sp-topo .sp-titulo, .sp-topo .sp-sub, .sp-topo .sep-drawer-close { color: #fff; }
+.sp-selo { font-size: 13px; font-weight: 800; }
+
+/* Esteira sem rolagem lateral: as colunas quebram linha */
+.esteira-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); overflow-x: visible; align-items: start; }
+.esteira-col { min-width: 0; }
+.esteira-card-num, .esteira-card-sub-item { overflow-wrap: anywhere; }
+
+/* Celular (referência: Galaxy A13, ~384 px de largura) */
+@media (max-width: 600px) {
+    .sita-app .page-header { padding: 8px 10px; margin-bottom: 8px; }
+    .sita-app .page-header h1 { font-size: 16px; }
+    .sita-app .page-header .logo-empresa { display: none; }
+    .sita-nav-telas { gap: 6px; margin-bottom: 8px; }
+    .sita-nav-telas a { padding: 6px 9px; font-size: 12px; }
+
+    .esteira-grid { grid-template-columns: 1fr; gap: 8px; }
+    .esteira-col-body { min-height: 0; }
+    .esteira-col:has(.esteira-empty) .esteira-col-body { display: none; }
+    .esteira-col:has(.esteira-empty) .esteira-col-header { margin-bottom: 0; }
+    .esteira-toolbar { padding: 8px; margin-bottom: 8px; }
+    .esteira-toolbar input[type="date"] { flex: 1; min-width: 0; }
+    .esteira-toolbar #esteiraTotal { margin-left: 0; }
+
+    .sep-card { padding: 12px; }
+    .sep-card > button { width: 100%; min-height: 44px; }
+    .sp-topo .sp-titulo { font-size: 18px; }
+    .sp-botoes { flex-wrap: nowrap; gap: 6px; }
+    .sp-botoes .sp-btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 4px 6px; font-size: 12px; line-height: 1.2; text-align: center; }
+    .sp-rodape { gap: 4px; padding-top: 8px; }
+
+    /* conferência: cada item vira um cartão, sem tabela rolando de lado */
+    table:has(> #e4Body) { display: block; min-width: 0; }
+    table:has(> #e4Body) thead { display: none; }
+    #e4Body { display: flex; flex-direction: column; gap: 8px; }
+    #e4Body tr { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 10px; padding: 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: #fff; }
+    #e4Body td { display: block; border: 0; padding: 0; width: auto; min-width: 0; text-align: left; background: none; }
+    #e4Body tr.item-aditivo { background: #fff4e5; }
+    #e4Body tr.item-excede { background: #fffbe6; }
+    #e4Body td[colspan] { grid-column: 1 / -1; }
+    #e4Body td:nth-child(3) { grid-column: 1 / -1; grid-row: 1; font-weight: 700; font-size: 14px; }
+    #e4Body td:nth-child(1), #e4Body td:nth-child(2), #e4Body td:nth-child(4) { font-size: 12px; color: var(--texto-secundario); }
+    #e4Body td:nth-child(5)::before { content: 'Pedido: '; font-size: 12px; }
+    #e4Body td:nth-child(6)::before { content: 'Separado: '; font-size: 12px; }
+    #e4Body td:nth-child(5), #e4Body td:nth-child(6) { font-size: 18px; font-weight: 800; }
+}
