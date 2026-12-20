@@ -2855,6 +2855,12 @@ window.Etapa4 = {
         if (porUnidade) return true;
         return sep === 0 || marcas.some(m => m.foto_id && igual(m.quantidade));
     },
+    // item que já tem a foto da quantidade atual não recebe outra (a de tombamento pode ter várias)
+    temFoto(it) {
+        const sep = Number(it.qtd_separada) || 0;
+        return (this.doc.conferencia_itens || []).some(m => m.tipo === 'ALMOXARIFADO' && m.item_id === it.id && m.foto_id && Math.abs((Number(m.quantidade) || 0) - sep) < 0.001);
+    },
+    selecionavel(it) { return this.atual !== 'ALMOXARIFADO' || !this.temFoto(it); },
     fotoTomb(t) { return (this.doc.conferencia_fotos || []).filter(f => f.tombamento_id === t.id && f.tombamento === t.tombamento).pop(); },
 
     itensHTML(tipo) {
@@ -2882,7 +2888,7 @@ window.Etapa4 = {
         const almox = tipo === 'ALMOXARIFADO', podeTomb = this.editavel;
         return `<article class="sp-item" data-item="${it.id}" data-estado="${ok ? (sep < pedido ? 'falta' : 'ok') : 'pendente'}">
             <div class="sp-item-topo">
-                <label class="sp-filtro">${this.editavel ? `<input type="checkbox" data-sel="${it.id}" ${this.sel.has(it.id) ? 'checked' : ''}>` : ''}
+                <label class="sp-filtro">${this.editavel && this.selecionavel(it) ? `<input type="checkbox" data-sel="${it.id}" ${this.sel.has(it.id) ? 'checked' : ''}>` : ''}
                     <span><span class="sp-desc">${esc(it.descricao)}</span><br><span class="sp-cod">${n + 1} · código ${esc(it.codigo)} · pedido ${pedido}</span></span></label>
                 <div class="sp-pedido"><strong>${sep}</strong><span>separado ${esc(it.unidade)}</span></div>
             </div>
@@ -2921,7 +2927,7 @@ window.Etapa4 = {
         if (el.dataset.sel) {
             this.sel[el.checked ? 'add' : 'delete'](+el.dataset.sel);
         } else if (el.dataset.conf === 'todos') {
-            this.sel = new Set(el.checked ? this.doc.itens.map(i => i.id) : []);
+            this.sel = new Set(el.checked ? this.doc.itens.filter(i => this.selecionavel(i)).map(i => i.id) : []);
             this.container.querySelectorAll('[data-sel]').forEach(c => { c.checked = el.checked; });
         } else if (el.dataset.foto && el.files[0]) {
             const alvo = el.dataset.foto === 'itens' ? { itens: [...this.sel].join(',') } : { tombamento: el.dataset.foto };
@@ -3490,7 +3496,7 @@ window.Etapa6 = {
                 const fotos = [...new Set((this.doc.conferencia_itens || []).filter(m => m.item_id === it.id && m.foto_id && m.conferencia_id === conf.id).map(m => m.foto_id))];
                 return `<article class="sp-item" data-item="${it.id}" data-estado="${ok ? 'ok' : 'pendente'}">
                     <div class="sp-item-topo">
-                        <label class="sp-filtro">${foto && !porUnidade ? `<input type="checkbox" data-sel="${it.id}" ${this.sel.has(it.id) ? 'checked' : ''}>` : ''}
+                        <label class="sp-filtro">${foto && !porUnidade && !fotoItem ? `<input type="checkbox" data-sel="${it.id}" ${this.sel.has(it.id) ? 'checked' : ''}>` : ''}
                             <span><span class="sp-desc">${esc(it.descricao)}</span><br><span class="sp-cod">${n + 1} · código ${esc(it.codigo)} · expedido ${exp} ${esc(it.unidade)}${tipo === 'APLICADO' ? ` · devolvido ${Number(it.qtd_devolvida) || 0}` : ''}</span></span></label>
                         <div class="sp-pedido"><input type="number" inputmode="decimal" step="any" min="0"${foto ? ` max="${exp}"` : ''} data-q="${it.id}" aria-label="Quantidade ${p.rotulo}"
                             value="${registrado(it) ? Number(it[p.campo]) || 0 : ''}" placeholder="0"><span>${p.rotulo}${foto ? ` (máx. ${exp})` : ''}</span></div>
@@ -3562,8 +3568,7 @@ window.Etapa6 = {
         const el = e.target;
         if (el.dataset.sel) this.sel[el.checked ? 'add' : 'delete'](+el.dataset.sel);
         else if (el.dataset.dev === 'todos') {
-            this.sel = new Set(el.checked ? this.doc.itens.filter(i => this.expedido(i) > 0).map(i => i.id) : []);
-            this.container.querySelectorAll('[data-sel]').forEach(c => { c.checked = el.checked; });
+            this.container.querySelectorAll('[data-sel]').forEach(c => { c.checked = el.checked; el.checked ? this.sel.add(+c.dataset.sel) : this.sel.delete(+c.dataset.sel); });
         } else if (('devFoto' in el.dataset || el.dataset.devTomb) && el.files[0]) {
             const arquivo = el.files[0], alvo = el.dataset.devTomb ? { tombamento: el.dataset.devTomb } : { itens: [...this.sel].join(',') };
             el.value = '';
