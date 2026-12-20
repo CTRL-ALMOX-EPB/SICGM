@@ -3069,7 +3069,6 @@ tr.item-excede td { background: #fffbe6; }
 .sp-btn { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #b9c4d1; border-radius: 8px; background: #fff; color: #14243d; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .sp-btn[hidden] { display: none; }
 .sp-btn.principal { background: #1e7e34; border-color: #1e7e34; color: #fff; }
-.sp-btn.tudo { border-color: #1e7e34; color: #1e7e34; }
 .sp-btn.faltou { border-color: #e0930b; color: #8a4b00; }
 .sp-btn.perigo { color: #b3261e; }
 .sp-rodape { position: sticky; bottom: 0; margin: 0 -20px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--cor-borda); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }

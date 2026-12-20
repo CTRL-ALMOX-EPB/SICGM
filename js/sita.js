@@ -137,6 +137,8 @@ window.SitaAPI = {
     enviarFoto:       (numero, id, blob) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos/${id}/foto`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } }),
 
     listarEventos: (numero) => SitaAPI._fetch(`/api/documentos/${numero}/eventos`),
+    criarSolicitacao: (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/solicitacoes`, { method: 'POST', body: JSON.stringify(body) }),
+    decidirSolicitacao: (id, decisao, motivo) => SitaAPI._fetch(`/api/solicitacoes/${id}/${decisao}`, { method: 'POST', body: JSON.stringify({ motivo }) }),
 
     listarTratativas: (numero)              => SitaAPI._fetch(`/api/documentos/${numero}/tratativas`),
     criarTratativa:   (numero, item_id, observacao) => SitaAPI._fetch(`/api/documentos/${numero}/tratativas`, { method: 'POST', body: JSON.stringify({ item_id, observacao }) }),
@@ -804,6 +806,69 @@ window.SitaDespacho = {
 // ============================================================
 // 10. MÓDULO: SEPARAÇÃO
 // ============================================================
+// Solicitação adicional: usada na separação (Técnica) e na conferência (Conferente).
+window.SitaSolicitacao = {
+    pode(perfil) { return [perfil, 'GESTAO'].includes(SitaAuth.perfil()); },
+
+    // Pendentes pedem decisão; recusadas ficam visíveis com o motivo (as aprovadas já estão na lista).
+    html(doc) {
+        const esc = SitaHelpers.esc, backoffice = SitaHelpers.podeDespachar();
+        return (doc.solicitacoes || []).filter(s => s.status !== 'APROVADA').map(s => {
+            const pendente = s.status === 'PENDENTE';
+            return `<div class="sp-aviso alerta">
+                <div>${pendente ? '⏳ Solicitação adicional aguardando aprovação' : '✖ Solicitação adicional recusada'}</div>
+                <ul>${JSON.parse(s.itens_json).map(i => `<li>${esc(i.quantidade)} ${esc(i.unidade)} · ${esc(i.codigo)} · ${esc(i.descricao)}</li>`).join('')}</ul>
+                <div>Motivo: ${esc(s.motivo)} — ${esc(s.criado_por)}</div>
+                ${pendente ? '' : `<div>Recusa: ${esc(s.motivo_recusa)}</div>`}
+                ${pendente && backoffice ? `<div class="sp-botoes">
+                    <button type="button" class="sp-btn perigo" data-acao="recusar" data-sol="${s.id}">Recusar</button>
+                    <button type="button" class="sp-btn principal" data-acao="aprovar" data-sol="${s.id}">✅ Aprovar</button>
+                </div>` : ''}
+            </div>`;
+        }).join('');
+    },
+
+    pedir(numero, depois) {
+        const m = document.createElement('div');
+        const linha = '<div class="sp-qtd sol-linha"><label>Código<input inputmode="numeric" class="sol-cod"></label><label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" class="sol-qtd"></label></div>';
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Solicitação adicional">
+            <h3>➕ Solicitação adicional</h3>
+            <div class="sol-linhas">${linha}</div>
+            <button type="button" class="sp-btn sol-mais">➕ Outro item</button>
+            <label>Motivo<input class="sol-motivo" maxlength="200"></label>
+            <div class="assin-erro" role="alert"></div>
+            <div class="assin-botoes"><button type="button" class="sp-btn sol-cancelar">Cancelar</button><button type="button" class="sp-btn principal sol-enviar">Enviar para aprovação</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        m.querySelector('.sol-cod').focus();
+        m.querySelector('.sol-mais').onclick = () => m.querySelector('.sol-linhas').insertAdjacentHTML('beforeend', linha);
+        m.querySelector('.sol-cancelar').onclick = () => m.remove();
+        const enviar = m.querySelector('.sol-enviar');
+        enviar.onclick = async () => {
+            const itens = [...m.querySelectorAll('.sol-linha')]
+                .map(l => ({ codigo: l.querySelector('.sol-cod').value.trim(), quantidade: parseFloat(l.querySelector('.sol-qtd').value) }))
+                .filter(i => i.codigo || i.quantidade);
+            enviar.disabled = true;
+            try {
+                await SitaAPI.criarSolicitacao(numero, { itens, motivo: m.querySelector('.sol-motivo').value });
+                m.remove();
+                SitaHelpers.toast('Solicitação enviada ao backoffice.', 'sucesso');
+                await depois();
+            } catch (e) { m.querySelector('.assin-erro').textContent = e.message; enviar.disabled = false; }
+        };
+    },
+
+    async decidir(id, decisao, depois) {
+        let motivo;
+        if (decisao === 'recusar') { motivo = prompt('Motivo da recusa:'); if (!motivo) return; }
+        else if (!confirm('Aprovar? Os itens entram na lista e a obra volta para separação.')) return;
+        try { await SitaAPI.decidirSolicitacao(id, decisao, motivo); }
+        catch (e) { alert(e.message); }
+        await depois();
+    }
+};
+
 window.SitaSeparacao = {
     docAtual: null,
     docs: [],
@@ -887,16 +952,29 @@ window.SitaSeparacao = {
                 return;
             }
             // gestão vê o painel de todos: agrupado por separador
-            const gestao = SitaHelpers.podeDespachar(); // gestão e backoffice veem todos
+            const gestao = SitaHelpers.podeDespachar() || SitaAuth.perfil() === 'TECNICA'; // veem todos
             const quem = d => d.separador_nome || d.separador || '—';
             const subtitulo = document.querySelector('.page-header small');
             if (gestao && subtitulo) subtitulo.textContent = 'todos os separadores';
             if (gestao) docs.sort((a, b) => quem(a).localeCompare(quem(b)));
             const hint = document.getElementById('sepHint');
-            const aValidar = gestao ? docs.filter(d => SitaHelpers.aguardando(d)) : [];
-            hint.style.display = aValidar.length ? 'block' : 'none';
+            const aValidar = SitaHelpers.podeDespachar() ? docs.filter(d => SitaHelpers.aguardando(d)) : [];
+            const comPedido = SitaHelpers.podeDespachar() ? [...docs.filter(d => d.solicitacoes_pendentes), ...(json.pedidos_conferencia || [])] : [];
+            hint.style.display = aValidar.length || comPedido.length ? 'block' : 'none';
             const semFoto = d => (d.tombamentos || []).filter(t => !t.foto_key).length;
-            hint.textContent = `🔔 Aguardando sua validação: ${aValidar.map(d => `obra ${d.obra}${semFoto(d) ? ` (📷 ${semFoto(d)} sem foto)` : ''}`).join(', ')}`;
+            hint.textContent = [
+                aValidar.length && `🔔 Aguardando sua validação: ${aValidar.map(d => `obra ${d.obra}${semFoto(d) ? ` (📷 ${semFoto(d)} sem foto)` : ''}`).join(', ')}`,
+                comPedido.length && `➕ Solicitação adicional para aprovar: ${comPedido.map(d => `obra ${d.obra}`).join(', ')}`
+            ].filter(Boolean).join(' · ');
+            // pedido feito na conferência não tem cartão aqui: abre o documento
+            (json.pedidos_conferencia || []).forEach(p => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'sp-btn';
+                b.textContent = `Abrir obra ${p.obra} (conferência)`;
+                b.onclick = () => abrirDocumentoSita(p.numero);
+                hint.append(' ', b);
+            });
             let grupo = null;
             cont.innerHTML = docs.map(d => {
                 let titulo = '';
@@ -922,6 +1000,7 @@ window.SitaSeparacao = {
                             <span>📦 ${this.aSeparar(d).length} itens para separar</span>
                             ${(d.tombamentos || []).some(t => !t.foto_key) ? `<span class="aviso-validar">📷 ${d.tombamentos.filter(t => !t.foto_key).length} sem foto</span>` : ''}
                             <span>👷 ${SitaHelpers.esc(d.separador_nome || d.separador || '—')}</span>
+                            ${d.solicitacoes_pendentes ? '<span class="aviso-validar">➕ solicitação pendente</span>' : ''}
                         </div>
                         <div class="sep-card-progress">
                             <div class="sep-card-progress-fill" style="width:${pct}%"></div>
@@ -947,7 +1026,7 @@ window.SitaSeparacao = {
         this.docAtual = doc;
 
         const separada = doc.tag === 'SEPARADO', aguardando = SitaHelpers.aguardando(doc), backoffice = SitaHelpers.podeDespachar();
-        this.editavel = !separada && (!aguardando || backoffice);
+        this.editavel = !separada && (!aguardando || backoffice) && SitaAuth.perfil() !== 'TECNICA';
         (doc.tombamentos || []).forEach(t => marcadas.add(t.item_id));
         this.rascunho = {
             bobinas: marcadas, chave: 0, sujos: new Set(),
@@ -981,15 +1060,18 @@ window.SitaSeparacao = {
                 <label class="sp-filtro"><input type="checkbox" data-acao="so-pendentes"> Mostrar só pendentes</label>
                 <button type="button" class="btn-limpar-filtros" data-acao="imprimir">🖨️ Imprimir</button>
                 <button type="button" class="btn-limpar-filtros" data-acao="detalhes">📄 Detalhes</button>
+                ${this.editavel ? '<button type="button" class="btn-limpar-filtros" data-acao="tudo">✓ Separei tudo</button>' : ''}
+                ${SitaSolicitacao.pode('TECNICA') ? '<button type="button" class="btn-limpar-filtros" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
             </div>
             ${aviso ? `<div class="sp-aviso ${aviso[0]}">${aviso[1]}</div>` : ''}
+            ${SitaSolicitacao.html(doc)}
             ${SitaAssinatura.html(doc, 'SEPARACAO')}
             <div class="sp-itens">${itens.map((it, n) => this.cartao(it, n)).join('')}</div>
             <footer class="sp-rodape">
                 <span id="spEstado" role="status"></span>
                 <div class="sp-botoes">
                     ${this.editavel ? `<button type="button" class="sp-btn" data-acao="salvar">💾 Salvar</button>` : ''}
-                    ${!separada && !aguardando && !backoffice ? `<button type="button" class="sp-btn principal" data-acao="devolver">↩️ Devolver como separada</button>` : ''}
+                    ${this.editavel && !aguardando && !backoffice ? `<button type="button" class="sp-btn principal" data-acao="devolver">↩️ Devolver como separada</button>` : ''}
                     ${(aguardando || separada) && backoffice ? `<button type="button" class="sp-btn" data-acao="reabrir">✏️ Devolver ao separador</button>` : ''}
                     ${!separada && backoffice ? `<button type="button" class="sp-btn principal" data-acao="validar">✅ Validar separação</button>` : ''}
                 </div>
@@ -1000,6 +1082,11 @@ window.SitaSeparacao = {
         inner.oninput = e => this.aoDigitar(e);
         inner.onchange = e => this.aoMudar(e);
         inner.onclick = e => this.aoClicar(e);
+    },
+
+    async decidir(id, decisao) {
+        if (this.sujo() && !(await this.salvar())) return;
+        await SitaSolicitacao.decidir(id, decisao, () => this.abrirDrawer(this.docAtual.numero));
     },
 
     cartao(it, n) {
@@ -1014,8 +1101,7 @@ window.SitaSeparacao = {
             <div class="sp-qtd">
                 ${campo('sep', 'Separado', r.sep)}
                 ${campo('falta', 'Faltou', r.falta)}
-                ${this.editavel ? `<button type="button" class="sp-btn tudo" data-acao="tudo">✓ Separei tudo</button>
-                <button type="button" class="sp-btn faltou" data-acao="faltou" hidden></button>` : ''}
+                ${this.editavel ? '<button type="button" class="sp-btn faltou" data-acao="faltou" hidden></button>' : ''}
                 <span class="sp-chip"></span>
             </div>
             ${it.tipo_tombamento === 'BOBINA' ? `<label class="sp-filtro"><input type="checkbox" data-acao="bobina" ${this.rascunho.bobinas.has(it.id) ? 'checked' : ''} ${trava}> Saiu bobina inteira (tem tombamento)</label>` : ''}
@@ -1140,11 +1226,19 @@ window.SitaSeparacao = {
             if ((s.id || s.tombamento || s.foto) && !confirm('Remover este tombamento?')) return;
             if (s.id) s.removido = true; else this.rascunho.slots.splice(this.rascunho.slots.indexOf(s), 1);
             this.atualizarCartao(id, true);
-        } else if (acao === 'tudo' || acao === 'faltou') {
+        } else if (acao === 'tudo') {
+            // completa só o que falta responder; faltas já informadas ficam como estão
+            for (const it of this.aSeparar(this.docAtual)) {
+                const r = this.rascunho.itens[it.id];
+                const separar = +((Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0) - r.falta).toFixed(3);
+                if (separar <= r.sep) continue;
+                this.definir(it.id, 'sep', separar);
+                this.atualizarCartao(it.id, true);
+            }
+        } else if (acao === 'faltou') {
             const it = this.docAtual.itens.find(i => i.id === id), r = this.rascunho.itens[id];
             const pedido = (Number(it.qtd_programada) || 0) + (Number(it.qtd_aditivo_saida) || 0);
-            if (acao === 'tudo') { this.definir(id, 'sep', pedido); this.definir(id, 'falta', 0); }
-            else this.definir(id, 'falta', +(pedido - r.sep).toFixed(3));
+            this.definir(id, 'falta', +(pedido - r.sep).toFixed(3));
             this.atualizarCartao(id, true);
         } else if (acao === 'mais-bobina') {
             this.rascunho.slots.push({ chave: `n${++this.rascunho.chave}`, item_id: id, tombamento: '', numero_serie: '', quantidade: '' });
@@ -1155,6 +1249,8 @@ window.SitaSeparacao = {
             if (this.sujo()) return alert('Salve antes de imprimir, para o papel sair com o que está na tela.');
             return this.imprimir(this.docAtual);
         } else if (acao === 'salvar') return this.salvar();
+        else if (acao === 'solicitar') return SitaSolicitacao.pedir(this.docAtual.numero, () => this.sujo() || this.abrirDrawer(this.docAtual.numero));
+        else if (acao === 'aprovar' || acao === 'recusar') return this.decidir(el.dataset.sol, acao);
         else if (acao === 'devolver') return this.devolverLista();
         else if (acao === 'validar') return this.validar();
         else if (acao === 'reabrir') return this.reabrir();
@@ -1547,6 +1643,7 @@ window.SitaDocumento = {
                         <div class="evento-dot"></div>
                         <div class="evento-body">
                             <div class="evento-titulo">${e.tipo}</div>
+                            ${e.tipo.startsWith('SOLICITACAO') ? (d => `<div class="evento-meta">${d.itens.map(i => SitaHelpers.esc(`+${i.quantidade} ${i.unidade} de ${i.codigo} ${i.descricao}`)).join('<br>')}<br>Motivo: ${SitaHelpers.esc(d.motivo)}</div>`)(JSON.parse(e.detalhes_json)) : ''}
                             <div class="evento-meta">${e.usuario} · ${new Date(e.criado_em).toLocaleString('pt-BR')}</div>
                         </div>
                     </div>
@@ -2757,6 +2854,9 @@ window.Etapa4 = {
 
             <h3 class="etapa-titulo">Etapa 4 — Conferência</h3>
 
+            ${SitaSolicitacao.html(docAtual)}
+            ${SitaSolicitacao.pode('CONFERENTE') ? '<div><button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button></div>' : ''}
+
             ${jaConferido ? `
                 <div class="e4-confirmado-box">
                     <div class="e4-confirmado-title">✅ Conferência confirmada</div>
@@ -2831,6 +2931,9 @@ window.Etapa4 = {
         `;
 
         this.renderItens();
+        const depois = () => SitaDocumento.render();
+        container.querySelectorAll('[data-acao="solicitar"]').forEach(b => { b.onclick = () => SitaSolicitacao.pedir(docAtual.numero, depois); });
+        container.querySelectorAll('[data-sol]').forEach(b => { b.onclick = () => SitaSolicitacao.decidir(b.dataset.sol, b.dataset.acao, depois); });
     },
 
     renderItens() {
