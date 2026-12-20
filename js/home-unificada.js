@@ -42,7 +42,7 @@ const DEPARTAMENTOS_BASE = {
                 { nome: 'Esteira', link: 'sita/esteira.html', modulo: 'sita' },
                 { nome: 'Despacho', link: 'sita/despacho.html', modulo: 'despacho' },
                 { nome: 'Separação', link: 'sita/separacao.html', modulo: 'sita' },
-                { nome: 'Pendências', link: 'sita/pendencias.html', modulo: 'pendencias' }
+                { nome: 'Relatórios', link: 'sita/relatorios.html', modulo: 'pendencias' }
             ]},
             { id: 'indicadores-dcmd', nome: 'Indicadores', icone: '📈', link: 'power-bi/index.html', status: 'disponivel', modulo: 'relatorios' },
             { id: 'painel-controles', nome: 'Painel de Controles', icone: '🖥️', link: 'controles/index.html', status: 'disponivel', modulo: 'contagem' },

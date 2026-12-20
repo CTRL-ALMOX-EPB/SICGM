@@ -1,7 +1,7 @@
 // ============================================================
 // SITA v2 — JS CONSOLIDADO (arquivo único)
 // Auto-detecção via <body data-page="...">
-// Páginas: index | esteira | despacho | documento | separacao | pendencias
+// Páginas: index | esteira | despacho | documento | separacao | pendencias | relatorios
 // ============================================================
 
 // ============================================================
@@ -3810,7 +3810,7 @@ window.SitaDossie = {
     TIPOS: {
         CRIACAO: ['🆕', 'Obra criada'], ATUALIZACAO: ['✏️', 'Dados da obra alterados'], ARQUIVAMENTO_MANUAL: ['📁', 'Obra arquivada'], RESTAURACAO: ['🔄', 'Obra reativada'],
         AVANCO_ETAPA: ['➡️', 'Obra avançou de etapa'], RETROCESSO_ETAPA: ['⬅️', 'Obra voltou de etapa'], DESPACHO: ['📦', 'Despachada para separação'],
-        LISTA_SALVA: ['📝', 'Lista de separação salva'], ITENS_BULK: ['📥', 'Itens importados'], ITEM_ADICIONADO: ['➕', 'Item adicionado'], ITEM_ALTERADO: ['✏️', 'Item alterado'], ITEM_REMOVIDO: ['🗑', 'Item removido'],
+        LISTA_SALVA: ['📝', 'Lista de separação salva'], ITENS_BULK: ['📥', 'Itens importados'], ITEM_ADICIONADO: ['➕', 'Item adicionado'], ITEM_ALTERADO: ['✏️', 'Item alterado'], ITEM_REMOVIDO: ['🗑', 'Item removido'], TROCA_MATERIAL: ['🔁', 'Troca de material (DE → PARA)'],
         COMPARACAO_ORCAMENTO: ['📊', 'Comparada com o orçamento'], LISTA_DEVOLVIDA: ['✍️', 'Lista devolvida pelo separador (assinada)'], SEPARACAO_VALIDADA: ['✅', 'Separação validada'],
         SUBETAPA_CONCLUIDA: ['☑️', 'Subetapa concluída'], SUBETAPA_REABERTA: ['↩️', 'Subetapa reaberta'], SUBETAPA_IGNORADA: ['⏭', 'Subetapa dispensada'],
         SOLICITACAO_ADICIONAL: ['🙋', 'Solicitação adicional'], SOLICITACAO_APROVADA: ['👍', 'Solicitação adicional aprovada'], SOLICITACAO_RECUSADA: ['👎', 'Solicitação adicional recusada'],
@@ -3852,6 +3852,7 @@ window.SitaDossie = {
             case 'ITENS_BULK': return { texto: `${d.adicionados} item(ns) importado(s) para a lista.` };
             case 'ITEM_ADICIONADO': return { texto: `${item(d)} · ${v(d.qtd)} ${esc(d.unidade || '')}` };
             case 'ITEM_ALTERADO': return { texto: item(d), itens: this.mud(d.mudancas) };
+            case 'TROCA_MATERIAL': return { texto: `<b>DE</b> ${item(d.de)}<br><b>PARA</b> ${item(d.para)}<br>Quantidade trocada: <b>${v(d.quantidade)}</b> ${esc(d.unidade || '')}${d.motivo ? ` · Motivo: ${esc(d.motivo)}` : ''}. A obra voltou para o separador.` };
             case 'ITEM_REMOVIDO': return { texto: d.codigo ? item(d) : 'Item removido da lista.' };
             case 'COMPARACAO_ORCAMENTO': return { texto: `Resultado: ${d.ok} dentro do previsto, ${d.excede} acima, ${d.fora} fora do previsto (de ${d.total}).` };
             case 'LISTA_DEVOLVIDA': return { texto: `Assinada por <b>${esc(d.assinada_por)}</b>.` };
@@ -3942,7 +3943,8 @@ window.SitaDossie = {
             'despacho':    () => SitaDespacho.init(),
             'documento':   () => SitaDocumento.init(),
             'separacao':   () => SitaSeparacao.init(),
-            'pendencias':  () => SitaPendencias.init()
+            'pendencias':  () => SitaPendencias.init(),
+            'relatorios':  () => SitaRelatorios.init()
         };
         const header = document.querySelector('.page-header');
         if (header) {
@@ -3950,7 +3952,7 @@ window.SitaDossie = {
             nav.className = 'sita-nav-telas';
             nav.setAttribute('aria-label', 'Telas do SITA');
             // [página, ícone, nome, módulo de acesso (mesmo do menu da home)]
-            [['index', '📅', 'Programação', 'programacao'], ['esteira', '🚦', 'Esteira', 'sita'], ['despacho', '📤', 'Despacho', 'despacho'], ['separacao', '📦', 'Separação', 'sita'], ['pendencias', '⚠️', 'Pendências', 'pendencias']]
+            [['index', '📅', 'Programação', 'programacao'], ['esteira', '🚦', 'Esteira', 'sita'], ['despacho', '📤', 'Despacho', 'despacho'], ['separacao', '📦', 'Separação', 'sita'], ['relatorios', '📈', 'Relatórios', 'pendencias']]
                 .filter(([, , , modulo]) => SITA_LOCAL || window.authService?.podeAcessar(modulo))
                 .forEach(([p, icone, nome]) => {
                     const a = document.createElement('a');
