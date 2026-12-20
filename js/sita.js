@@ -1224,7 +1224,7 @@ window.SitaSeparacao = {
                 ${s.url ? `<img src="${s.url}" alt="Foto a enviar">` : ''}
                 <span class="sp-foto-estado ${s.foto || s.temFoto ? 'ok' : ''}">${s.foto ? '📷 foto pronta para salvar' : s.temFoto ? '📷 foto salva' : '📷 sem foto'}</span>
                 ${s.temFoto && !s.foto ? `<button type="button" class="sp-btn" data-ver="${s.id}">Ver</button>` : ''}
-                ${this.editavel ? `<label class="sp-btn">${s.foto || s.temFoto ? 'Trocar foto' : 'Anexar foto'}<input type="file" accept="image/*" data-foto="${s.chave}" hidden></label>
+                ${this.editavel ? `<label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-foto="${s.chave}" hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-foto="${s.chave}" hidden></label>
                 <button type="button" class="sp-btn perigo" data-remover="${s.chave}">Remover</button>` : ''}
             </div>
         </div>`).join('')
@@ -2865,7 +2865,7 @@ window.Etapa4 = {
         const barra = this.editavel ? `<div class="sp-ferramentas conf-barra">
             <label class="sp-filtro"><input type="checkbox" data-conf="todos" ${this.sel.size === itens.length ? 'checked' : ''}> Selecionar todos</label>
             ${almox ? '' : '<button type="button" class="sp-btn" data-conf="conferir">✓ Conferido</button><button type="button" class="sp-btn" data-conf="incluir">➕ Incluir material</button>'}
-            <label class="sp-btn">📷 Registrar com foto<input type="file" accept="image/*" data-foto="itens" hidden></label>
+            <label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-foto="itens" hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-foto="itens" hidden></label>
         </div>` : '';
         return `<p class="sp-dica">${conf ? `${feitos} de ${itens.length} itens conferidos` : `${itens.length} itens`}</p>${barra}
             <div class="sp-itens">${itens.map((it, n) => this.cartao(it, n, tipo)).join('')}</div>
@@ -2899,7 +2899,7 @@ window.Etapa4 = {
                         <span class="sp-foto-estado ${foto ? 'ok' : ''}">${foto ? '📷 conferido' : almox ? '📷 falta a foto da conferência' : ''}</span>
                         ${t.foto_key ? `<button type="button" class="sp-btn" data-ver-sep="${t.id}">Foto da separação</button>` : ''}
                         ${foto ? `<button type="button" class="sp-btn" data-ver="${foto.id}">Foto da conferência</button>` : ''}
-                        ${podeTomb ? `${almox ? `<label class="sp-btn">📷 Conferir<input type="file" accept="image/*" data-foto="${t.id}" hidden></label>` : ''}
+                        ${podeTomb ? `${almox ? `<label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-foto="${t.id}" hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-foto="${t.id}" hidden></label>` : ''}
                         <button type="button" class="sp-btn" data-conf="tomb-editar" data-id="${t.id}">✏️ Corrigir</button>
                         <button type="button" class="sp-btn perigo" data-conf="tomb-remover" data-id="${t.id}">Remover</button>` : ''}
                     </div></div>`;
@@ -3328,7 +3328,9 @@ window.Etapa5 = {
                     <label>Quantidade *</label>
                     <input type="number" id="e5AditQtd" step="any" min="0.01">
                     <label>Foto do material separado *</label>
-                    <input type="file" id="e5AditFoto" accept="image/*">
+                    <input type="file" id="e5AditFoto" accept="image/*" capture="environment" title="Tirar foto agora">
+                    <input type="file" id="e5AditFotoGaleria" accept="image/*" title="Escolher da galeria">
+                    <p class="sp-dica">O primeiro campo abre a câmera; o segundo, a galeria.</p>
                     <label>Observação</label>
                     <textarea id="e5AditObs" rows="2" placeholder="Opcional"></textarea>
                     <p class="sp-dica">Em seguida assinam quem entregou e quem recebeu o material.</p>
@@ -3347,7 +3349,7 @@ window.Etapa5 = {
         const codigo = document.getElementById('e5AditCodigo')?.value.trim();
         const quantidade = parseFloat(document.getElementById('e5AditQtd')?.value);
         const observacao = document.getElementById('e5AditObs')?.value.trim();
-        const arquivo = document.getElementById('e5AditFoto')?.files[0];
+        const arquivo = document.getElementById('e5AditFoto')?.files[0] || document.getElementById('e5AditFotoGaleria')?.files[0];
         if (!codigo || !quantidade) { alert('Preencha código e quantidade'); return; }
         if (!arquivo) { alert('Anexe a foto do material separado.'); return; }
         let foto;
@@ -3474,7 +3476,7 @@ window.Etapa6 = {
                 ${foto ? `<label class="sp-filtro"><input type="checkbox" data-dev="todos"> Selecionar todos</label>` : ''}
                 <button type="button" class="sp-btn" data-dev="zerar">0 nos vazios</button>
                 <button type="button" class="sp-btn" data-dev="salvar">💾 Salvar quantidades</button>
-                ${foto ? `<label class="sp-btn">📷 Registrar com foto<input type="file" accept="image/*" data-dev-foto hidden></label>` : ''}
+                ${foto ? `<label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-dev-foto hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-dev-foto hidden></label>` : ''}
             </div>
             <p class="sp-dica">${tipo === 'DEVOLUCAO' ? 'Anote o que está fisicamente no almoxarife. Quem tem quantidade devolvida precisa de foto.' : 'Lance o que o encarregado disser, mesmo que passe do expedido: a auditoria confere depois. O que sobrar vira não devolvido.'}</p>
             <div class="sp-itens">${itens.map((it, n) => {
@@ -3500,7 +3502,7 @@ window.Etapa6 = {
                     ${dev > 0 ? tombs.map(t => { const f = fotoTomb(t); return `<div class="sp-slot"><div class="sp-slot-titulo">🏷️ ${esc(t.tombamento)}${t.numero_serie ? ` · série ${esc(t.numero_serie)}` : ''}</div>
                         <div class="sp-foto"><span class="sp-foto-estado ${f ? 'ok' : ''}">${f ? '📷 devolvido' : '📷 falta a foto deste tombamento devolvido'}</span>
                         ${f ? `<button type="button" class="sp-btn" data-ver="${f.id}">Ver foto</button>` : ''}
-                        <label class="sp-btn">📷 Devolvido<input type="file" accept="image/*" data-dev-tomb="${t.id}" hidden></label></div></div>`; }).join('') : ''}
+                        <label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-dev-tomb="${t.id}" hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-dev-tomb="${t.id}" hidden></label></div></div>`; }).join('') : ''}
                 </article>`;
             }).join('')}</div>
             <button type="button" class="sp-btn principal conf-concluir" data-dev="concluir">✍️ Finalizar e assinar</button>`;
