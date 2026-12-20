@@ -21,13 +21,13 @@ const PERFIS_OPTS = [
     { id: 'BACKOFFICE', nome: 'BackOffice' },
     { id: 'TECNICA', nome: 'Técnica' },
     { id: 'SEPARADOR', nome: 'Separador' },
-    { id: 'ESTORNADOR', nome: 'Estornador' },
+    { id: 'ALMOXARIFE', nome: 'Almoxarife' },
     { id: 'CONFERENTE', nome: 'Conferente' },
     { id: 'VISUALIZACAO', nome: 'Visualização' }
 ];
 const CORES_PERFIL = {
     GESTAO: '#3d8bfd', BACKOFFICE: '#28a745', TECNICA: '#6f42c1',
-    SEPARADOR: '#ff9800', ESTORNADOR: '#e91e63', CONFERENTE: '#00bcd4', VISUALIZACAO: '#6b7a8f'
+    SEPARADOR: '#ff9800', ALMOXARIFE: '#e91e63', CONFERENTE: '#00bcd4', VISUALIZACAO: '#6b7a8f'
 };
 
 const PREFIXO_SENHA = 'ctrl-';
@@ -319,7 +319,7 @@ function adicionarPerfil(dados) {
     div.innerHTML = `
         <select class="perfil-select">
             <option value="">Perfil...</option>
-            ${PERFIS_OPTS.map(p => `<option value="${p.id}" ${dados?.perfil === p.id ? 'selected' : ''}>${p.nome}</option>`).join('')}
+            ${PERFIS_OPTS.map(p => `<option value="${p.id}" ${dados?.perfil?.replace('ESTORNADOR', 'ALMOXARIFE') === p.id ? 'selected' : ''}>${p.nome}</option>`).join('')}
         </select>
         <div class="deptos-checkboxes">
             ${DEPARTAMENTOS_OPTS.map(d => `

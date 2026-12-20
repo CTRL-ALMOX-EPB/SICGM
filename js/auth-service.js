@@ -282,12 +282,14 @@ class AuthService {
             if (!this.isLoggedIn()) return null;
             const p = this._readLocal();
             if (!p) return null;
-            const perfis = p.perfis || (p.perfil ? [{ perfil: p.perfil, departamentos: [] }] : []);
+            // ESTORNADOR virou ALMOXARIFE: cadastros antigos continuam valendo
+            const atual = v => (v === 'ESTORNADOR' ? 'ALMOXARIFE' : v);
+            const perfis = (p.perfis || (p.perfil ? [{ perfil: p.perfil, departamentos: [] }] : [])).map(x => ({ ...x, perfil: atual(x.perfil) }));
             return {
                 email: p.email || '',
                 nome: p.nome || '',
                 matricula: p.matricula || '',
-                perfil: p.perfil || perfis[0]?.perfil || 'VISUALIZACAO',
+                perfil: atual(p.perfil) || perfis[0]?.perfil || 'VISUALIZACAO',
                 perfis,
                 departamentos: p.departamentos || [],
                 exp: p.exp || 0

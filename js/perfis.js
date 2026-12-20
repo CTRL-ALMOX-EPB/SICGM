@@ -8,7 +8,7 @@ window.PERFIS_SICGM = {
     BACKOFFICE:   { id: 'BACKOFFICE',   nome: 'BackOffice',   cor: '#28a745', descricao: 'Igual ao operacional' },
     TECNICA:      { id: 'TECNICA',      nome: 'Técnica',      cor: '#6f42c1', descricao: 'Igual ao operacional, só DCMD' },
     SEPARADOR:    { id: 'SEPARADOR',    nome: 'Separador',    cor: '#ff9800', descricao: 'SITA + Contagem + Relatórios' },
-    ESTORNADOR:   { id: 'ESTORNADOR',   nome: 'Estornador',   cor: '#e91e63', descricao: 'SITA + Contagem + Relatórios' },
+    ALMOXARIFE:   { id: 'ALMOXARIFE',   nome: 'Almoxarife',   cor: '#e91e63', descricao: 'BackOffice + conferência do almoxarifado e devolução' },
     CONFERENTE:   { id: 'CONFERENTE',   nome: 'Conferente',   cor: '#00bcd4', descricao: 'Só SITA' },
     VISUALIZACAO: { id: 'VISUALIZACAO', nome: 'Visualização', cor: '#6b7a8f', descricao: 'Só leitura' }
 };
@@ -26,37 +26,37 @@ window.DEPARTAMENTOS_SICGM = {
 window.MATRIZ_ACESSO_SICGM = {
     sita: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: 'edita',
-        SEPARADOR: 'edita', ESTORNADOR: 'edita', CONFERENTE: 'edita',
+        SEPARADOR: 'edita', ALMOXARIFE: 'edita', CONFERENTE: 'edita',
         VISUALIZACAO: 'le'
     },
     contagem: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: 'edita',
-        SEPARADOR: 'edita', ESTORNADOR: 'edita', CONFERENTE: null,
+        SEPARADOR: 'edita', ALMOXARIFE: 'edita', CONFERENTE: null,
         VISUALIZACAO: 'le'
     },
     relatorios: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: 'edita',
-        SEPARADOR: 'edita', ESTORNADOR: 'edita', CONFERENTE: null,
+        SEPARADOR: 'edita', ALMOXARIFE: 'edita', CONFERENTE: null,
         VISUALIZACAO: 'le'
     },
     programacao: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: null,
-        SEPARADOR: null, ESTORNADOR: null, CONFERENTE: null,
+        SEPARADOR: null, ALMOXARIFE: 'edita', CONFERENTE: 'le',
         VISUALIZACAO: 'le'
     },
     despacho: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: null,
-        SEPARADOR: null, ESTORNADOR: null, CONFERENTE: null,
+        SEPARADOR: null, ALMOXARIFE: 'edita', CONFERENTE: null,
         VISUALIZACAO: 'le'
     },
     pendencias: {
         GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: 'edita',
-        SEPARADOR: null, ESTORNADOR: null, CONFERENTE: null,
+        SEPARADOR: null, ALMOXARIFE: 'edita', CONFERENTE: null,
         VISUALIZACAO: 'le'
     },
     admin: {
         GESTAO: 'edita', BACKOFFICE: null, TECNICA: null,
-        SEPARADOR: null, ESTORNADOR: null, CONFERENTE: null,
+        SEPARADOR: null, ALMOXARIFE: null, CONFERENTE: null,
         VISUALIZACAO: null
     }
 };
