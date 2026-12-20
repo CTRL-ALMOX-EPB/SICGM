@@ -152,6 +152,8 @@ window.SitaAPI = {
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
+    pedirCancelamento: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/cancelamento`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+    decidirCancelamento: (id, decisao, motivo) => SitaAPI._fetch(`/api/cancelamentos/${id}/${decisao}`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     descricaoMateriais: codigos => SitaAPI._fetch(`/api/materiais/descricao?codigos=${encodeURIComponent(codigos.join(','))}`),
     adicionarAditivoCampo: (numero, body) => SitaAPI._fetch(`/api/separacao/${numero}/aditivo-campo`, { method: 'POST', body: JSON.stringify(body) }),
 
@@ -237,6 +239,19 @@ window.SitaHelpers = {
     },
 
     esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+    // clicar numa descrição (campo .input-descricao ou célula .celula-descricao) abre o texto inteiro
+    popupDescricao(el) {
+        const texto = (el.value ?? el.textContent ?? '').trim();
+        let pop = document.getElementById('sitaPopupDesc');
+        if (!pop) { pop = document.createElement('div'); pop.id = 'sitaPopupDesc'; pop.className = 'e2-popup-desc'; document.body.appendChild(pop); }
+        if (!texto) return (pop.style.display = 'none');
+        const r = el.getBoundingClientRect();
+        pop.textContent = texto;
+        pop.style.display = 'block';
+        pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+        pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
+    },
+
     // datas e horas sempre no fuso da Paraíba, não importa o fuso do aparelho
     dataHora(v) { return v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) : '—'; },
     dataBR(isoData) { return isoData ? String(isoData).slice(0, 10).split('-').reverse().join('/') : '—'; },
@@ -246,7 +261,7 @@ window.SitaHelpers = {
         const nome = doc.etapa_atual === 3 && doc.tag === 'SEPARADO' ? 'Separado'
             : doc.etapa_atual === 6 && doc.tag === 'PENDENTE_APLICADO' ? 'Pendente aplicado' : e.nome;
         let cor = nome === 'Separado' ? SITA_CONFIG.CORES.separado : e.cor;
-        if (doc.status === 'ARQUIVADO') cor = SITA_CONFIG.CORES.arquivado;
+        if (doc.status === 'ARQUIVADO') cor = doc.tag === 'CANCELADA' ? '#b91c1c' : SITA_CONFIG.CORES.arquivado;
         else if (doc.is_urgente) cor = SITA_CONFIG.CORES.foraProg;
         return { nome, cor };
     },
@@ -518,7 +533,7 @@ window.SitaIndex = {
             if (arr.length === 0) { box.classList.remove('ativo'); return; }
             box.innerHTML = arr.map(d => `
                 <div class="busca-item" onclick="abrirDocumentoSita(${d.numero})">
-                    <strong>${d.obra}</strong> · #${String(d.numero).padStart(4,'0')} · ${d.data_programacao} · ${d.status === 'ARQUIVADO' ? '✅ ARQUIVADO' : 'etapa ' + d.etapa_atual}
+                    <strong>${d.obra}</strong> · #${String(d.numero).padStart(4,'0')} · ${d.data_programacao} · ${d.tag === 'CANCELADA' ? '🚫 CANCELADA' : d.status === 'ARQUIVADO' ? '✅ ARQUIVADO' : 'etapa ' + d.etapa_atual}
                 </div>
             `).join('');
             box.classList.add('ativo');
@@ -1618,8 +1633,14 @@ window.SitaDocumento = {
 
         document.getElementById('docNumero').textContent = `#${String(this.docAtual.numero).padStart(4,'0')}`;
 
+        const cancelada = arquivado && this.docAtual.tag === 'CANCELADA';
         const banner = document.getElementById('docBannerArq');
-        if (arquivado) {
+        if (cancelada) {
+            banner.style.display = 'block';
+            banner.innerHTML = `<div class="banner-arq-content banner-cancelada">
+                <div><strong>🚫 Obra cancelada</strong> em ${SitaHelpers.dataHora(this.docAtual.atualizado_em)} — somente consulta.</div>
+                <div class="banner-arq-actions">${perfilUser === 'GESTAO' ? '<button class="btn-warning" onclick="SitaDocumento.restaurarDocumento()">🔄 Reativar obra</button>' : ''}</div></div>`;
+        } else if (arquivado) {
             const dt = SitaHelpers.dataHora(this.docAtual.atualizado_em);
             banner.style.display = 'block';
             banner.innerHTML = `
@@ -1639,9 +1660,9 @@ window.SitaDocumento = {
 
         document.getElementById('docHeader').innerHTML = `
             <div class="doc-header-obra">
-                <span class="doc-obra-num">${this.docAtual.obra} ${this.docAtual.is_urgente ? '🚨' : ''} ${arquivado ? '✅' : ''}</span>
+                <span class="doc-obra-num">${this.docAtual.obra} ${this.docAtual.is_urgente ? '🚨' : ''} ${cancelada ? '🚫' : arquivado ? '✅' : ''}</span>
                 <span class="doc-etapa-tag" style="background:${etapa.cor}">
-                    ${arquivado ? 'Arquivado' : etapa.nome}
+                    ${cancelada ? 'Cancelada' : arquivado ? 'Arquivado' : etapa.nome}
                 </span>
             </div>
             <div class="doc-header-meta">
@@ -1676,6 +1697,7 @@ window.SitaDocumento = {
         assin.querySelectorAll('[data-ver-ad]').forEach(b => b.onclick = () => SitaTombamentos.abrirImagem(`/api/aditivos-campo/${b.dataset.verAd}/foto`));
 
         SitaExclusao.montar(assin.querySelector('.doc-acoes'), this.docAtual);
+        SitaCancelamento.montar(assin.querySelector('.doc-acoes'), this.docAtual);
 
         // depois da expedição a conferência fica numa aba própria, só para consulta
         const temConf = this.docAtual.etapa_atual !== 4 && (this.docAtual.conferencias || []).length > 0;
@@ -1747,23 +1769,7 @@ window.SitaDocumento = {
     },
 
     renderTimeline() {
-        const ev = this.docAtual.eventos || [];
-        document.getElementById('tab-timeline').innerHTML = `
-            <h3 class="etapa-titulo">🕓 Timeline (${ev.length})</h3>
-            <div class="timeline">
-                ${ev.map(e => `
-                    <div class="evento">
-                        <div class="evento-dot"></div>
-                        <div class="evento-body">
-                            <div class="evento-titulo">${e.tipo}</div>
-                            ${/^(ERRO_SEPARACAO|ADITIVO_PITSTOP|EXCLUSAO)/.test(e.tipo) ? (d => `<div class="evento-meta">${SitaHelpers.esc(d.codigo)}${d.final != null ? (d.aditivo != null ? ` · de ${d.informado} para ${d.final} (aditivo de saída: ${d.aditivo})` : ` · informado ${d.informado}, encontrado ${d.encontrado}, ficou ${d.final}`) : ''}<br>${SitaHelpers.esc(d.observacao || d.motivo)}</div>`)(JSON.parse(e.detalhes_json)) : ''}
-                            ${e.tipo.startsWith('SOLICITACAO') ? (d => `<div class="evento-meta">${d.itens.map(i => SitaHelpers.esc(`+${i.quantidade} ${i.unidade} de ${i.codigo} ${i.descricao}`)).join('<br>')}<br>Motivo: ${SitaHelpers.esc(d.motivo)}</div>`)(JSON.parse(e.detalhes_json)) : ''}
-                            <div class="evento-meta">${e.usuario} · ${SitaHelpers.dataHora(e.criado_em)}</div>
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        `;
+        SitaDossie.montar(document.getElementById('tab-timeline'), this.docAtual);
     },
 
     abrirModalEtapas() {
@@ -1982,7 +1988,7 @@ window.Etapa2 = {
             <tr data-id="${it.id || ''}" data-idx="${idx}" class="${it.status_item === 'FORA' ? 'item-aditivo' : (it.status_item === 'EXCEDE' ? 'item-excede' : '')}">
                 <td class="text-center text-muted" title="${it.status_item === 'FORA' ? 'Aditivo ao orçamento' : (it.status_item === 'EXCEDE' ? 'Excede o previsto' : '')}">${idx + 1}${it.status_item === 'FORA' ? ' ➕' : (it.status_item === 'EXCEDE' ? ' ⚠' : '')}</td>
                 <td><input type="text" class="input-tabela" value="${it.codigo || ''}" oninput="Etapa2.aoDigitarCodigo(this, ${idx})" onblur="Etapa2.aoSairCodigo(this, ${idx})"></td>
-                <td><input type="text" class="input-tabela input-descricao" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly onclick="Etapa2.mostrarPopup(this)"></td>
+                <td><input type="text" class="input-tabela input-descricao" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly></td>
                 <td><input type="text" class="input-tabela input-unidade text-center" value="${it.unidade || ''}" readonly></td>
                 <td><input type="number" class="input-tabela num" value="${it.qtd_programada || 0}" step="any" min="0" oninput="Etapa2.aoEditarCampo(${idx}, 'qtd_programada', parseFloat(this.value)||0)"></td>
                 <td><input type="number" class="input-tabela num" value="${it.qtd_aditivo_saida || 0}" step="any" min="0" oninput="Etapa2.aoEditarCampo(${idx}, 'qtd_aditivo_saida', parseFloat(this.value)||0)"></td>
@@ -2187,7 +2193,7 @@ window.Etapa2 = {
         tr.innerHTML = `
             <td class="text-center text-muted">${idx + 1}</td>
             <td><input type="text" class="input-tabela" value="" oninput="Etapa2.aoDigitarCodigo(this, ${idx})" onblur="Etapa2.aoSairCodigo(this, ${idx})"></td>
-            <td><input type="text" class="input-tabela input-descricao" value="" readonly onclick="Etapa2.mostrarPopup(this)"></td>
+            <td><input type="text" class="input-tabela input-descricao" value="" readonly></td>
             <td><input type="text" class="input-tabela input-unidade text-center" value="" readonly></td>
             <td><input type="number" class="input-tabela num" value="0" step="any" min="0" oninput="Etapa2.aoEditarCampo(${idx}, 'qtd_programada', parseFloat(this.value)||0)"></td>
             <td><input type="number" class="input-tabela num" value="0" step="any" min="0" oninput="Etapa2.aoEditarCampo(${idx}, 'qtd_aditivo_saida', parseFloat(this.value)||0)"></td>
@@ -2776,6 +2782,13 @@ window.Etapa3 = {
     }
 };
 
+document.addEventListener('click', e => {
+    const alvo = e.target.closest('.input-descricao, .celula-descricao');
+    if (alvo) return SitaHelpers.popupDescricao(alvo);
+    const pop = document.getElementById('sitaPopupDesc');
+    if (pop) pop.style.display = 'none';
+});
+
 // ============================================================
 // 15. ETAPA 4 — CONFERÊNCIA (almoxarifado com fotos → pitstop, que expede)
 // Também mostra, só para leitura, a conferência de obras já expedidas.
@@ -3259,8 +3272,8 @@ window.Etapa5 = {
             <tr>
                 <td class="text-center text-muted">${idx + 1}</td>
                 <td><input type="text" class="input-tabela" value="${it.codigo || ''}" readonly></td>
-                <td><input type="text" class="input-tabela" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly></td>
-                <td><input type="text" class="input-tabela text-center" value="${it.unidade || ''}" readonly></td>
+                <td class="celula-descricao" title="Clique para ver a descrição inteira">${SitaHelpers.esc(it.descricao)}</td>
+                <td class="text-center"><strong>${SitaHelpers.esc(it.unidade) || '—'}</strong></td>
                 <td><input type="number" class="input-tabela num" value="${it.qtd_programada || 0}" readonly></td>
                 <td><input type="number" class="input-tabela num" value="${it.qtd_aditivo_saida || 0}" readonly></td>
                 <td><input type="number" class="input-tabela num" value="${it.qtd_aditivo_campo || 0}" readonly></td>
@@ -3457,7 +3470,7 @@ window.Etapa6 = {
         const ids = new Set((docAtual.itens || []).map(i => i.id));
         this.sel = new Set([...this.sel].filter(id => this.editavel && ids.has(id)));
         const fim = aplic?.status === 'CONCLUIDA';
-        const [tagLabel, tagCls] = arquivado ? ['✅ ARQUIVADO', 'tag-arquivado'] : fim ? ['✅ DEVOLVIDO', 'tag-devolvido'] : fisica?.status === 'CONCLUIDA' ? ['⏳ PENDENTE APLICADO', 'tag-em-separacao'] : ['↩️ EM DEVOLUÇÃO', 'tag-devolvido'];
+        const [tagLabel, tagCls] = arquivado ? [docAtual.tag === 'CANCELADA' ? '🚫 CANCELADA' : '✅ ARQUIVADO', 'tag-arquivado'] : fim ? ['✅ DEVOLVIDO', 'tag-devolvido'] : fisica?.status === 'CONCLUIDA' ? ['⏳ PENDENTE APLICADO', 'tag-em-separacao'] : ['↩️ EM DEVOLUÇÃO', 'tag-devolvido'];
         const caminhao = SitaHelpers.formatarCaminhoesCSV(docAtual.caminhao);
         const comAplicado = this.doc.itens.filter(i => this.expedido(i) > 0);
 
@@ -3725,6 +3738,194 @@ window.Etapa6 = {
         SitaDocumento.docAtual = doc;
         SitaDocumento.renderTimeline();
         await this.render(this.container, doc);
+    }
+};
+
+document.addEventListener('click', e => {
+    const alvo = e.target.closest('.input-descricao, .celula-descricao');
+    if (alvo) return SitaHelpers.popupDescricao(alvo);
+    const pop = document.getElementById('sitaPopupDesc');
+    if (pop) pop.style.display = 'none';
+});
+
+// Pedido de cancelamento da obra (qualquer etapa) e decisão da gestão.
+window.SitaCancelamento = {
+    PODEM_PEDIR: ['GESTAO', 'BACKOFFICE', 'TECNICA', 'ALMOXARIFE'],
+
+    montar(container, doc) {
+        if (doc.status === 'ARQUIVADO') return;
+        const esc = SitaHelpers.esc, perfil = SitaAuth.perfil(), gestao = perfil === 'GESTAO';
+        const pedido = (doc.cancelamentos || []).find(c => c.status === 'PENDENTE');
+        const caixa = pedido ? `<div class="sp-aviso alerta">⏳ <strong>Cancelamento aguardando a gestão</strong> (pedido na etapa ${pedido.etapa} por ${esc(pedido.criado_por)})<br>Motivo: ${esc(pedido.motivo)}
+            ${gestao ? `<div class="sp-botoes"><button type="button" class="sp-btn" data-canc="recusar" data-id="${pedido.id}">Recusar</button>
+                <button type="button" class="sp-btn perigo" data-canc="aprovar" data-id="${pedido.id}">🚫 Aprovar cancelamento</button></div>` : ''}</div>` : '';
+        const botao = !pedido && this.PODEM_PEDIR.includes(perfil) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="pedir">🚫 Cancelar obra</button>' : '';
+        container.insertAdjacentHTML('beforeend', caixa + botao);
+        container.querySelectorAll('[data-canc]').forEach(b => { b.onclick = () => this[b.dataset.canc](b.dataset.id, doc); });
+    },
+
+    pedir(_, doc) {
+        const m = document.createElement('div');
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Cancelar obra">
+            <h3>🚫 Cancelar a obra ${SitaHelpers.esc(doc.obra)}</h3>
+            <p class="sp-dica">O pedido vai para a aprovação da gestão. Enquanto isso a obra segue normal. Aprovado, ela fica <strong>cancelada</strong> e só para consulta.</p>
+            <label>Motivo do cancelamento *<textarea rows="3" maxlength="400"></textarea></label>
+            <div class="assin-erro" role="alert"></div>
+            <div class="assin-botoes"><button type="button" class="sp-btn">Voltar</button><button type="button" class="sp-btn perigo">Enviar para a gestão</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        const [voltar, enviar] = m.querySelectorAll('button');
+        voltar.onclick = () => m.remove();
+        enviar.onclick = async () => {
+            enviar.disabled = true;
+            try {
+                await SitaAPI.pedirCancelamento(doc.numero, m.querySelector('textarea').value);
+                m.remove();
+                await SitaDocumento.render();
+            } catch (e) { m.querySelector('.assin-erro').textContent = e.message; enviar.disabled = false; }
+        };
+        m.querySelector('textarea').focus();
+    },
+
+    async aprovar(id) {
+        if (!confirm('Cancelar esta obra? Ela sai da esteira e fica só para consulta.')) return;
+        try { await SitaAPI.decidirCancelamento(id, 'aprovar'); } catch (e) { alert(e.message); }
+        await SitaDocumento.render();
+    },
+
+    async recusar(id) {
+        const motivo = prompt('Motivo da recusa:')?.trim();
+        if (!motivo) return;
+        try { await SitaAPI.decidirCancelamento(id, 'recusar', motivo); } catch (e) { alert(e.message); }
+        await SitaDocumento.render();
+    }
+};
+
+// Dossiê da obra: tudo o que aconteceu, por etapa, com quem fez, o perfil e o que mudou.
+window.SitaDossie = {
+    filtro: 0, antigosPrimeiro: false,
+    PERFIS: { GESTAO: 'Gestão', BACKOFFICE: 'BackOffice', TECNICA: 'Técnica', SEPARADOR: 'Separador', ALMOXARIFE: 'Almoxarife', ESTORNADOR: 'Almoxarife', CONFERENTE: 'Conferente', VISUALIZACAO: 'Visualização' },
+    SUBETAPAS: { ET2_COMPARAR_ORCAMENTO: 'Comparar com orçamento', ET3_DEVOLVER_LISTA_SISTEMA: 'Devolver lista de separação', ET5_ADITIVO_CAMPO: 'Aditivo de campo', ET6_DEVOLUCAO_SISTEMICA: 'Devolução sistêmica (DMA)' },
+    TIPOS: {
+        CRIACAO: ['🆕', 'Obra criada'], ATUALIZACAO: ['✏️', 'Dados da obra alterados'], ARQUIVAMENTO_MANUAL: ['📁', 'Obra arquivada'], RESTAURACAO: ['🔄', 'Obra reativada'],
+        AVANCO_ETAPA: ['➡️', 'Obra avançou de etapa'], RETROCESSO_ETAPA: ['⬅️', 'Obra voltou de etapa'], DESPACHO: ['📦', 'Despachada para separação'],
+        LISTA_SALVA: ['📝', 'Lista de separação salva'], ITENS_BULK: ['📥', 'Itens importados'], ITEM_ADICIONADO: ['➕', 'Item adicionado'], ITEM_ALTERADO: ['✏️', 'Item alterado'], ITEM_REMOVIDO: ['🗑', 'Item removido'],
+        COMPARACAO_ORCAMENTO: ['📊', 'Comparada com o orçamento'], LISTA_DEVOLVIDA: ['✍️', 'Lista devolvida pelo separador (assinada)'], SEPARACAO_VALIDADA: ['✅', 'Separação validada'],
+        SUBETAPA_CONCLUIDA: ['☑️', 'Subetapa concluída'], SUBETAPA_REABERTA: ['↩️', 'Subetapa reaberta'], SUBETAPA_IGNORADA: ['⏭', 'Subetapa dispensada'],
+        SOLICITACAO_ADICIONAL: ['🙋', 'Solicitação adicional'], SOLICITACAO_APROVADA: ['👍', 'Solicitação adicional aprovada'], SOLICITACAO_RECUSADA: ['👎', 'Solicitação adicional recusada'],
+        TOMBAMENTO_REGISTRADO: ['🏷️', 'Tombamento registrado'], TOMBAMENTO_ALTERADO: ['🏷️', 'Tombamento alterado'], TOMBAMENTO_REMOVIDO: ['🏷️', 'Tombamento removido'], TOMBAMENTO_FOTO: ['📷', 'Foto do tombamento'],
+        CONFERENCIA_INICIADA: ['🔍', 'Conferência iniciada'], CONFERENCIA_FOTO: ['📷', 'Foto na conferência'], CONFERENCIA_ITENS: ['✓', 'Itens conferidos'], CONFERENCIA_CONFIRMADA: ['✍️', 'Conferência concluída e assinada'],
+        CONFERENCIA_REABERTA: ['🔄', 'Conferência reaberta'], ERRO_SEPARACAO: ['⚠️', 'Erro de separação apontado'], ADITIVO_PITSTOP: ['➕', 'Aditivo de saída (pitstop)'], EXCLUSAO_PITSTOP: ['🗑', 'Item excluído pelo pitstop'],
+        CAMINHOES_SELECIONADOS: ['🚚', 'Caminhões selecionados'], ADITIVO_CAMPO_REGISTRADO: ['➕', 'Aditivo de campo'],
+        EXCLUSAO_SOLICITADA: ['🗑', 'Exclusão de item solicitada'], EXCLUSAO_APROVADA: ['✅', 'Exclusão de item aprovada'], EXCLUSAO_RECUSADA: ['✖', 'Exclusão de item recusada'],
+        DEVOLUCAO_INICIADA: ['↩️', 'Devolução iniciada'], DEVOLUCAO_QUANTIDADES: ['🔢', 'Quantidades lançadas'], DEVOLUCAO_FOTO: ['📷', 'Foto na devolução'],
+        DEVOLUCAO_FISICA_CONCLUIDA: ['✍️', 'Contagem física concluída e assinada'], APLICADO_CONCLUIDO: ['✍️', 'Aplicado em campo concluído e assinado'],
+        DOCUMENTO_SISTEMICO: ['🧾', 'Documento no sistema (DMA)'], DMA: ['🧾', 'Documento no sistema (DMA)'], DOCUMENTO_CONCLUIDO: ['📁', 'Obra concluída e arquivada'],
+        TRATATIVA_CRIADA: ['📌', 'Tratativa criada'], TRATATIVA_ATUALIZADA: ['📌', 'Tratativa atualizada'], TRATATIVA_RESOLVIDA: ['✅', 'Tratativa resolvida'],
+        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado']
+    },
+
+    nomeEtapa(n) { return SITA_CONFIG.ETAPAS[n]?.nome || 'Geral'; },
+    valor(v) { return v == null || v === '' ? '—' : SitaHelpers.esc(v); },
+    mud(ms) { return (ms || []).map(m => `<li><b>${SitaHelpers.esc(m.campo)}</b>: ${this.valor(m.de)} → <b>${this.valor(m.para)}</b></li>`).join(''); },
+    lista(arr, f) { return (arr || []).map(i => `<li>${f(i)}</li>`).join(''); },
+
+    // { texto, itens } do que aconteceu, a partir do tipo e dos detalhes gravados
+    descrever(e, d) {
+        const esc = SitaHelpers.esc, v = x => this.valor(x), item = i => `<b>${esc(i.codigo)}</b> ${esc(i.descricao || '')}`;
+        const E = n => `${n} — ${this.nomeEtapa(n)}`;
+        switch (e.tipo) {
+            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (urgente)' : ''}.` };
+            case 'ATUALIZACAO': return { texto: 'Foram alterados:', itens: this.mud(d.mudancas) };
+            case 'AVANCO_ETAPA': return { texto: `Etapa <b>${E(d.de)}</b> → <b>${E(d.para)}</b>.` };
+            case 'RETROCESSO_ETAPA': return { texto: `Voltou de <b>${E(d.de)}</b> para <b>${E(d.para)}</b>. Motivo: ${v(d.motivo)}` };
+            case 'DESPACHO': return { texto: `Despachada para o separador <b>${esc(d.nome || d.separador)}</b> (matrícula ${esc(d.separador)}).` };
+            case 'LISTA_SALVA': {
+                const itens = (d.cabecalho || []).length ? `<li><b>Cabeçalho</b><ul>${this.mud(d.cabecalho)}</ul></li>` : '';
+                return { texto: `Lista salva: ${d.criados || 0} item(ns) novo(s), ${d.atualizados || 0} atualizado(s), ${d.removidos || 0} removido(s).`,
+                    itens: itens
+                        + this.lista(d.itens_criados, i => `➕ ${item(i)} · ${v(i.qtd)} ${esc(i.unidade || '')}`)
+                        + this.lista(d.itens_removidos, i => `🗑 ${item(i)}`)
+                        + this.lista(d.alterados, i => `✏️ ${item(i)}<ul>${this.mud(i.mudancas)}</ul>`) };
+            }
+            case 'ITENS_BULK': return { texto: `${d.adicionados} item(ns) importado(s) para a lista.` };
+            case 'ITEM_ADICIONADO': return { texto: `${item(d)} · ${v(d.qtd)} ${esc(d.unidade || '')}` };
+            case 'ITEM_ALTERADO': return { texto: item(d), itens: this.mud(d.mudancas) };
+            case 'ITEM_REMOVIDO': return { texto: d.codigo ? item(d) : 'Item removido da lista.' };
+            case 'COMPARACAO_ORCAMENTO': return { texto: `Resultado: ${d.ok} dentro do previsto, ${d.excede} acima, ${d.fora} fora do previsto (de ${d.total}).` };
+            case 'LISTA_DEVOLVIDA': return { texto: `Assinada por <b>${esc(d.assinada_por)}</b>.` };
+            case 'SEPARACAO_VALIDADA': return { texto: d.devolvida_no_sistema ? 'Validada pelo backoffice (com a lista devolvida pelo separador).' : 'Validada pelo backoffice.' };
+            case 'SUBETAPA_CONCLUIDA': case 'SUBETAPA_REABERTA': case 'SUBETAPA_IGNORADA': return { texto: `<b>${esc(this.SUBETAPAS[d.codigo] || d.codigo)}</b>` };
+            case 'SOLICITACAO_ADICIONAL': case 'SOLICITACAO_APROVADA': case 'SOLICITACAO_RECUSADA':
+                return { texto: `Motivo: ${v(d.motivo)}`, itens: this.lista(d.itens, i => `+${i.quantidade} ${esc(i.unidade)} de ${item(i)}`) };
+            case 'TOMBAMENTO_REGISTRADO': case 'TOMBAMENTO_ALTERADO': case 'TOMBAMENTO_REMOVIDO': case 'TOMBAMENTO_FOTO':
+                return { texto: `${esc(d.tipo || '')} <b>${esc(d.tombamento)}</b>${d.serie ? ` · série ${esc(d.serie)}` : ''}${d.codigo ? ` · item ${esc(d.codigo)}` : ''}` };
+            case 'CONFERENCIA_INICIADA': return { texto: `Conferência <b>${d.tipo === 'PITSTOP' ? 'do pitstop' : 'do almoxarifado'}</b> iniciada (travada na matrícula ${esc(d.matricula)}).` };
+            case 'CONFERENCIA_FOTO': return { texto: `${d.tombamento ? `Tombamento <b>${esc(d.tombamento)}</b>` : `Itens: ${(d.itens || []).map(esc).join(', ')}`}` };
+            case 'CONFERENCIA_ITENS': return { texto: `Itens conferidos: ${(d.itens || []).map(esc).join(', ')}` };
+            case 'CONFERENCIA_CONFIRMADA': return { texto: `Conferência <b>${d.tipo === 'PITSTOP' ? 'do pitstop' : 'do almoxarifado'}</b> concluída. Assinada por <b>${esc(d.assinada_por)}</b>.` };
+            case 'CONFERENCIA_REABERTA': return { texto: `Motivo: ${v(d.motivo)}` };
+            case 'ERRO_SEPARACAO': return { texto: `${item(d)}: o separador informou <b>${v(d.informado)}</b>, foi encontrado <b>${v(d.encontrado)}</b>, ficou <b>${v(d.final)}</b>.`, itens: `<li>${v(d.observacao)}</li>` };
+            case 'ADITIVO_PITSTOP': return { texto: `${item(d)}: de <b>${v(d.informado)}</b> para <b>${v(d.final)}</b> — aditivo de saída <b>${v(d.aditivo)}</b>.${d.observacao ? ` ${esc(d.observacao)}` : ''}` };
+            case 'EXCLUSAO_PITSTOP': case 'EXCLUSAO_SOLICITADA': case 'EXCLUSAO_APROVADA': case 'EXCLUSAO_RECUSADA': return { texto: `${item(d)}. Motivo: ${v(d.motivo)}` };
+            case 'CAMINHOES_SELECIONADOS': return { texto: `Caminhões: ${(d.caminhoes || []).map(esc).join(', ')}` };
+            case 'ADITIVO_CAMPO_REGISTRADO': {
+                const itens = d.itens || [{ codigo: d.codigo, qtd: d.qtd, acao: d.acao }];
+                return { texto: `Entregue por <b>${esc(d.entregue_por)}</b>, recebido por <b>${esc(d.recebido_por)}</b>.${d.observacao ? ` Obs.: ${esc(d.observacao)}` : ''}`,
+                    itens: this.lista(itens, i => `<b>${esc(i.codigo)}</b> · +${v(i.qtd)} ${i.acao === 'SOMADO' ? '(somado a item existente)' : '(item novo)'}`) };
+            }
+            case 'DEVOLUCAO_INICIADA': return { texto: d.tipo === 'APLICADO' ? 'Lançamento do aplicado iniciado.' : 'Contagem física iniciada.' };
+            case 'DEVOLUCAO_QUANTIDADES': return { texto: d.tipo === 'APLICADO' ? 'Aplicado informado:' : 'Devolvido informado:', itens: this.lista(d.itens, i => `${item(i)}: ${v(i.de)} → <b>${v(i.para)}</b> ${esc(i.unidade || '')}`) };
+            case 'DEVOLUCAO_FOTO': return { texto: d.tombamento ? `Tombamento <b>${esc(d.tombamento)}</b> devolvido.` : `Itens: ${(d.itens || []).map(esc).join(', ')}` };
+            case 'DEVOLUCAO_FISICA_CONCLUIDA': return { texto: `Assinaram: almoxarife <b>${esc(d.almoxarife)}</b> e conferente <b>${esc(d.conferente)}</b>.` };
+            case 'APLICADO_CONCLUIDO': return { texto: `Assinaram: almoxarife <b>${esc(d.almoxarife)}</b> e encarregado <b>${esc(d.encarregado)}</b>. O que não voltou virou "não devolvido".` };
+            case 'DOCUMENTO_SISTEMICO': case 'DMA': return { texto: `${esc(d.tipo || 'DMA')} nº <b>${esc(d.numero_documento)}</b>${d.observacao ? ` · ${esc(d.observacao)}` : ''}` };
+            case 'DOCUMENTO_CONCLUIDO': return { texto: `Arquivada com ${d.tratativas || 0} tratativa(s) aberta(s).` };
+            case 'TRATATIVA_CRIADA': case 'TRATATIVA_ATUALIZADA': return { texto: `${v(d.obs)}${d.naoDev != null ? ` (não devolvido: ${d.naoDev})` : ''}` };
+            case 'TRATATIVA_RESOLVIDA': return { texto: `Resolução: ${v(d.resolucao)}` };
+            case 'CANCELAMENTO_SOLICITADO': return { texto: `Motivo: ${v(d.motivo)}` };
+            case 'CANCELAMENTO_APROVADO': return { texto: `Motivo: ${v(d.motivo)}${d.pedido_por ? ` (pedido de ${esc(d.pedido_por)})` : ''}` };
+            case 'CANCELAMENTO_RECUSADO': return { texto: `Pedido: ${v(d.motivo)}. Recusa: ${v(d.motivo_recusa)}` };
+            case 'RESTAURACAO': return { texto: `${d.era_cancelada ? 'Obra cancelada reativada. ' : ''}Motivo: ${v(d.motivo)}` };
+            default: return { texto: Object.entries(d).filter(([k]) => !k.startsWith('_')).map(([k, x]) => `${esc(k)}: ${v(typeof x === 'object' ? JSON.stringify(x) : x)}`).join(' · ') };
+        }
+    },
+
+    render(doc) {
+        const esc = SitaHelpers.esc, todos = doc.eventos || [];
+        let lista = todos.filter(e => !this.filtro || e.etapa === this.filtro);
+        if (this.antigosPrimeiro) lista = [...lista].reverse();
+        const chip = (n, rotulo, cor) => `<button type="button" class="dossie-chip ${this.filtro === n ? 'ativo' : ''}" data-etapa="${n}" style="--cor:${cor}">${rotulo} <span>${n ? todos.filter(e => e.etapa === n).length : todos.length}</span></button>`;
+        const cartao = e => {
+            let d = {}; try { d = JSON.parse(e.detalhes_json || '{}'); } catch (_) {}
+            const [icone, titulo] = this.TIPOS[e.tipo] || ['•', e.tipo.replace(/_/g, ' ').toLowerCase()];
+            const info = this.descrever(e, d), cor = SITA_CONFIG.ETAPAS[e.etapa]?.cor || '#94a3b8';
+            const perfil = this.PERFIS[String(e.perfil).toUpperCase()] || e.perfil;
+            return `<article class="dossie-evento" style="--cor:${cor}">
+                <div class="dossie-topo"><span class="dossie-icone">${icone}</span><strong>${esc(titulo)}</strong>
+                    <span class="dossie-etapa" style="background:${cor}">${e.etapa ? `Etapa ${e.etapa} · ${esc(this.nomeEtapa(e.etapa))}` : 'Geral'}</span></div>
+                <div class="dossie-texto">${info.texto || ''}</div>
+                ${info.itens ? `<ul class="dossie-itens">${info.itens}</ul>` : ''}
+                <div class="dossie-quem">👤 <b>${esc(e.nome || e.usuario)}</b> · ${esc(perfil)}${e.matricula ? ` · matrícula ${esc(e.matricula)}` : ''} · 🕓 ${SitaHelpers.dataHora(e.criado_em)}</div>
+            </article>`;
+        };
+        return `<h3 class="etapa-titulo">📚 Dossiê da obra (${todos.length} registro(s))</h3>
+            <p class="sp-dica">Tudo o que foi feito nesta obra, na ordem em que aconteceu: quem fez, com qual perfil, o que mudou e em que etapa.</p>
+            <div class="dossie-filtros">${chip(0, 'Todas', '#475569')}${Object.entries(SITA_CONFIG.ETAPAS).map(([n, et]) => chip(+n, et.nome, et.cor)).join('')}</div>
+            <div class="sp-ferramentas"><button type="button" class="sp-btn" data-dossie="ordem">${this.antigosPrimeiro ? '⬇️ Mostrar os mais recentes primeiro' : '⬆️ Mostrar os mais antigos primeiro'}</button></div>
+            <div class="dossie">${lista.map(cartao).join('') || '<p class="sp-dica">Nenhum registro nesta etapa.</p>'}</div>`;
+    },
+
+    montar(container, doc) {
+        container.innerHTML = this.render(doc);
+        container.onclick = ev => {
+            const chip = ev.target.closest('[data-etapa]'), ordem = ev.target.closest('[data-dossie]');
+            if (chip) this.filtro = +chip.dataset.etapa;
+            else if (ordem) this.antigosPrimeiro = !this.antigosPrimeiro;
+            else return;
+            this.montar(container, doc);
+        };
     }
 };
 
