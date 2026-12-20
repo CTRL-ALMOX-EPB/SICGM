@@ -152,6 +152,7 @@ window.SitaAPI = {
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
+    descricaoMateriais: codigos => SitaAPI._fetch(`/api/materiais/descricao?codigos=${encodeURIComponent(codigos.join(','))}`),
     adicionarAditivoCampo: (numero, body) => SitaAPI._fetch(`/api/separacao/${numero}/aditivo-campo`, { method: 'POST', body: JSON.stringify(body) }),
 
     esteira:    (data)          => SitaAPI._fetch(`/api/esteira?data=${data}`),
@@ -1020,9 +1021,9 @@ window.SitaSeparacao = {
                 const a = SitaAssinatura.vigente(d, tipo);
                 return `<div>${a ? `<img class="ass" src="${esc(a.imagem)}" alt="">` : '<span class="ass"></span>'}<b>${rotulo}</b><br>${a ? `${esc(a.nome)} · ${esc(a.matricula)}<br>${SitaHelpers.dataHora(a.registrado_em)}` : '&nbsp;'}</div>`;
             }).join('')}</div>
-            ${(d.aditivos_campo || []).length ? `<table class="aditivos"><thead><tr class="col"><th colspan="5">ADITIVOS DE CAMPO</th></tr><tr class="col"><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>QTD.</th><th>ENTREGUE POR</th><th>RECEBIDO POR</th></tr></thead><tbody>${d.aditivos_campo.map(x => `<tr>
-                <td>${esc(x.codigo)}</td><td class="e">${esc(x.descricao)}</td><td>${x.quantidade} ${esc(x.unidade)}</td>
-                <td><img class="ass" src="${esc(x.entregue_assinatura)}" alt="">${esc(x.entregue_nome)}</td><td><img class="ass" src="${esc(x.recebido_assinatura)}" alt="">${esc(x.recebido_nome)}</td></tr>`).join('')}</tbody></table>` : ''}
+            ${(d.aditivos_campo || []).length ? `<table class="aditivos"><thead><tr class="col"><th colspan="5">ADITIVOS DE CAMPO</th></tr><tr class="col"><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>QTD.</th><th>ENTREGUE POR</th><th>RECEBIDO POR</th></tr></thead><tbody>${SitaAssinatura.lotes(d).map(l => l.map((x, n) => `<tr>
+                <td>${esc(x.codigo)}</td><td class="e">${esc(x.descricao)}</td><td>${x.quantidade} ${esc(x.unidade)}</td>${n ? '' : `
+                <td rowspan="${l.length}"><img class="ass" src="${esc(x.entregue_assinatura)}" alt="">${esc(x.entregue_nome)}</td><td rowspan="${l.length}"><img class="ass" src="${esc(x.recebido_assinatura)}" alt="">${esc(x.recebido_nome)}</td>`}</tr>`).join('')).join('')}</tbody></table>` : ''}
         </body></html>`);
         w.document.close();
         w.focus();
@@ -3325,18 +3326,16 @@ window.Etapa5 = {
         modal.innerHTML = `
             <div class="modal-box">
                 <div class="modal-head">
-                    <h3>➕ Adicionar Aditivo de Campo</h3>
+                    <h3>➕ Aditivo de Campo</h3>
                     <button class="btn-fechar" onclick="document.getElementById('e5ModalAditivo').remove()">✕</button>
                 </div>
                 <div class="modal-body">
-                    <label>Código do Material *</label>
-                    <input type="text" id="e5AditCodigo" placeholder="Ex: 90395">
-                    <label>Quantidade *</label>
-                    <input type="number" id="e5AditQtd" step="any" min="0.01">
+                    <div id="e5AditLinhas"></div>
+                    <button type="button" class="sp-btn" onclick="Etapa5.aditivoLinha()">➕ Outro item</button>
                     <label>Foto do material separado *</label>
-                    <input type="file" id="e5AditFoto" accept="image/*" capture="environment" title="Tirar foto agora">
-                    <input type="file" id="e5AditFotoGaleria" accept="image/*" title="Escolher da galeria">
-                    <p class="sp-dica">O primeiro campo abre a câmera; o segundo, a galeria.</p>
+                    <label class="sp-dica">📷 Tirar foto agora<input type="file" id="e5AditFoto" accept="image/*" capture="environment"></label>
+                    <label class="sp-dica">🖼️ Ou escolher da galeria<input type="file" id="e5AditFotoGaleria" accept="image/*"></label>
+                    <p class="sp-dica">A foto vale para todos os itens do aditivo.</p>
                     <label>Observação</label>
                     <textarea id="e5AditObs" rows="2" placeholder="Opcional"></textarea>
                     <p class="sp-dica">Em seguida assinam quem entregou e quem recebeu o material.</p>
@@ -3348,37 +3347,67 @@ window.Etapa5 = {
             </div>
         `;
         document.body.appendChild(modal);
-        setTimeout(() => document.getElementById('e5AditCodigo')?.focus(), 100);
+        this.aditivoLinha();
+    },
+
+    // uma linha por item: ao digitar o código aparece a descrição e a unidade
+    aditivoLinha() {
+        const lista = document.getElementById('e5AditLinhas');
+        lista.insertAdjacentHTML('beforeend', `<div class="ad-linha"><div class="sp-qtd">
+            <label>Código<input inputmode="numeric" class="ad-cod" placeholder="Ex: 90395"></label>
+            <label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" class="ad-qtd"></label>
+            <button type="button" class="sp-btn perigo ad-tirar" title="Tirar este item">✕</button></div>
+            <div class="ad-desc sp-dica"></div></div>`);
+        const linha = lista.lastElementChild, cod = linha.querySelector('.ad-cod'), desc = linha.querySelector('.ad-desc');
+        linha.querySelector('.ad-tirar').onclick = () => { if (lista.children.length > 1) linha.remove(); };
+        cod.onchange = async () => {
+            const c = cod.value.trim();
+            desc.textContent = ''; desc.dataset.ok = '';
+            if (!c) return;
+            const noDoc = (this.doc.itens || []).find(i => String(i.codigo).trim() === c);
+            if (noDoc) { desc.textContent = `${noDoc.descricao} · ${noDoc.unidade} (já na obra: soma)`; desc.dataset.ok = '1'; return; }
+            desc.textContent = '⏳ Buscando...';
+            try {
+                const m = (await SitaAPI.descricaoMateriais([c])).data[c];
+                desc.textContent = m ? `${m.descricao} · ${m.unidade}` : '❌ Código não encontrado no estoque';
+                desc.dataset.ok = m ? '1' : '';
+            } catch (e) { desc.textContent = '❌ ' + e.message; }
+        };
+        cod.focus();
     },
 
     async salvarAditivo() {
-        const codigo = document.getElementById('e5AditCodigo')?.value.trim();
-        const quantidade = parseFloat(document.getElementById('e5AditQtd')?.value);
+        const linhas = [...document.querySelectorAll('#e5AditLinhas .ad-linha')];
+        const itens = linhas.map(l => ({ codigo: l.querySelector('.ad-cod').value.trim(), quantidade: parseFloat(l.querySelector('.ad-qtd').value), ok: l.querySelector('.ad-desc').dataset.ok === '1' }))
+            .filter(i => i.codigo || i.quantidade);
         const observacao = document.getElementById('e5AditObs')?.value.trim();
         const arquivo = document.getElementById('e5AditFoto')?.files[0] || document.getElementById('e5AditFotoGaleria')?.files[0];
-        if (!codigo || !quantidade) { alert('Preencha código e quantidade'); return; }
+        if (!itens.length) { alert('Inclua ao menos um item.'); return; }
+        if (itens.some(i => !i.codigo || !(i.quantidade > 0))) { alert('Cada item precisa de código e quantidade maior que zero.'); return; }
+        if (itens.some(i => !i.ok)) { alert('Há código sem descrição (não encontrado ou ainda buscando). Confira os códigos.'); return; }
         if (!arquivo) { alert('Anexe a foto do material separado.'); return; }
         let foto;
         try {
             const blob = await SitaTombamentos.comprimir(arquivo);
             foto = await new Promise((ok, erro) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = erro; l.readAsDataURL(blob); });
         } catch (_) { alert('Não consegui ler essa imagem. Use JPG ou PNG.'); return; }
+        const lote = itens.map(({ codigo, quantidade }) => ({ codigo, quantidade }));
         let entrega;
         SitaAssinatura.abrir({
-            titulo: `Aditivo de campo ${codigo}: assinatura de quem ENTREGOU`,
+            titulo: `Aditivo de campo (${lote.length} item(ns)): assinatura de quem ENTREGOU`,
             nome: SitaAuth.nome(),
             botao: 'Próximo: quem recebeu ➡️',
             salvar: async (nome, assinatura) => {
                 entrega = { nome, assinatura };
                 SitaAssinatura.abrir({
-                    titulo: `Aditivo de campo ${codigo}: assinatura de quem RECEBEU`,
+                    titulo: `Aditivo de campo (${lote.length} item(ns)): assinatura de quem RECEBEU`,
                     nome: '',
                     botao: '✅ Assinar e registrar',
                     salvar: async (nomeR, assinaturaR) => {
-                        const resp = await SitaAPI.adicionarAditivoCampo(this.doc.numero, { codigo, quantidade, observacao, foto, entrega, recebimento: { nome: nomeR, assinatura: assinaturaR } });
+                        await SitaAPI.adicionarAditivoCampo(this.doc.numero, { itens: lote, observacao, foto, entrega, recebimento: { nome: nomeR, assinatura: assinaturaR } });
                         document.getElementById('e5ModalAditivo')?.remove();
                         await SitaDocumento.render();
-                        alert(`✅ Aditivo de campo registrado (${resp.acao === 'SOMADO' ? 'somado ao item existente' : 'novo item criado'})`);
+                        alert(`✅ Aditivo de campo registrado (${lote.length} item(ns))`);
                     }
                 });
             }
@@ -3807,11 +3836,20 @@ window.SitaAssinatura = {
             : `<div class="assin-card vazio"><strong>${rotulo}</strong><em>pendente</em></div>`;
         const etapas = [['SEPARACAO', 'Separador'], ['ALMOXARIFADO', 'Almoxarifado'], ['PITSTOP', 'Pitstop'], ['DEVOLUCAO_ALMOXARIFE', 'Devolução · almoxarife'], ['DEVOLUCAO_CONFERENTE', 'Devolução · conferente'], ['APLICADO_ALMOXARIFE', 'Aplicado · almoxarife'], ['APLICADO_ENCARREGADO', 'Aplicado · encarregado']]
             .map(([tipo, rotulo]) => cartao(rotulo, this.vigente(doc, tipo))).join('');
-        const aditivos = (doc.aditivos_campo || []).map(x => `<div class="assin-aditivo">
-            <div class="assin-aditivo-topo"><span><strong>➕ Aditivo de campo</strong> · ${esc(x.codigo)} ${esc(x.descricao)} · ${x.quantidade} ${esc(x.unidade)}</span>
+        const aditivos = this.lotes(doc).map(l => { const x = l[0]; return `<div class="assin-aditivo">
+            <div class="assin-aditivo-topo"><span><strong>➕ Aditivo de campo</strong> · ${l.length} item(ns)</span>
                 <button type="button" class="sp-btn" data-ver-ad="${x.id}">🖼️ Foto do separado</button></div>
-            <div class="assin-grid">${cartao('Entregou', { imagem: x.entregue_assinatura, nome: x.entregue_nome, registrado_em: x.criado_em })}${cartao('Recebeu', { imagem: x.recebido_assinatura, nome: x.recebido_nome, registrado_em: x.criado_em })}</div></div>`).join('');
+            <ul class="assin-aditivo-itens">${l.map(i => `<li>${esc(i.codigo)} ${esc(i.descricao)} · <strong>${i.quantidade} ${esc(i.unidade)}</strong></li>`).join('')}</ul>
+            ${x.observacao ? `<p class="sp-dica">${esc(x.observacao)}</p>` : ''}
+            <div class="assin-grid">${cartao('Entregou', { imagem: x.entregue_assinatura, nome: x.entregue_nome, registrado_em: x.criado_em })}${cartao('Recebeu', { imagem: x.recebido_assinatura, nome: x.recebido_nome, registrado_em: x.criado_em })}</div></div>`; }).join('');
         return `<div class="assin-grid">${etapas}</div>${aditivos}`;
+    },
+
+    // aditivos de campo lançados juntos (mesma foto e mesmas assinaturas) formam um lote
+    lotes(doc) {
+        const m = new Map();
+        (doc.aditivos_campo || []).forEach(x => { if (!m.has(x.foto_key)) m.set(x.foto_key, []); m.get(x.foto_key).push(x); });
+        return [...m.values()];
     },
 
     // só os cartões já assinados, para mostrar dentro da própria etapa
