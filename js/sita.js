@@ -33,8 +33,6 @@ window.SITA_CONFIG = {
             { codigo: 'ET2_COMPARAR_ORCAMENTO', label: 'Comparar com orçamento original' }
         ],
         3: [
-            { codigo: 'ET3_REQUISITAR_SISTEMICO', label: 'Requisitar material sistêmico (RMA)' },
-            { codigo: 'ET3_ADITIVO_SAIDA',        label: 'Aditivo de saída (opcional)' },
             { codigo: 'ET3_DEVOLVER_LISTA_SISTEMA', label: 'Devolver lista de separação' }
         ],
         5: [
@@ -151,7 +149,6 @@ window.SitaAPI = {
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
-    adicionarAditivo: (numero, body) => SitaAPI._fetch(`/api/separacao/${numero}/aditivo`, { method: 'POST', body: JSON.stringify(body) }),
     adicionarAditivoCampo: (numero, body) => SitaAPI._fetch(`/api/separacao/${numero}/aditivo-campo`, { method: 'POST', body: JSON.stringify(body) }),
 
     esteira:    (data)          => SitaAPI._fetch(`/api/esteira?data=${data}`),
@@ -857,6 +854,26 @@ window.SitaSolicitacao = {
                 await depois();
             } catch (e) { m.querySelector('.assin-erro').textContent = e.message; enviar.disabled = false; }
         };
+    },
+
+    // botões da solicitação e da comparação nos detalhes da obra
+    ligar(container, numero, depois) {
+        container.querySelectorAll('[data-acao="solicitar"]').forEach(b => { b.onclick = () => this.pedir(numero, depois); });
+        container.querySelectorAll('[data-acao="comparar"]').forEach(b => { b.onclick = () => this.comparar(numero, b, depois); });
+        container.querySelectorAll('[data-sol]').forEach(b => { b.onclick = () => this.decidir(b.dataset.sol, b.dataset.acao, depois); });
+    },
+
+    async comparar(numero, botao, depois) {
+        botao.disabled = true;
+        botao.textContent = '⏳ Comparando...';
+        try {
+            const { resumo: r, pendentes = [] } = await SitaAPI._fetch(`/api/documentos/${numero}/comparar-orcamento`, { method: 'POST' });
+            await depois();
+            SitaHelpers.toast(`📊 Comparado: ${r.ok} OK, ${r.excede} excedem, ${r.fora} fora do previsto`, 'sucesso');
+            const situacao = { OK: 'DENTRO do previsto', EXCEDE: 'ACIMA do previsto', FORA: 'NÃO estava previsto' };
+            if (pendentes.length) alert('Aguardando aprovação:\n\n' + pendentes.map(p =>
+                `${p.codigo} ${p.descricao}\nprevisto ${p.previsto} · já na lista ${p.naLista} · pedido ${p.pedido} → ${situacao[p.status]}`).join('\n\n'));
+        } catch (e) { alert(e.message); botao.disabled = false; botao.textContent = '📊 Comparar com Orçamento'; }
     },
 
     async decidir(id, decisao, depois) {
@@ -2552,10 +2569,7 @@ window.Etapa3 = {
         const tagLabel = tag === 'SEPARADO' ? '✓ SEPARADO' : tag === 'AGUARDANDO_VALIDACAO' ? '🔔 AGUARDANDO VALIDAÇÃO DO BACKOFFICE' : '⏳ EM SEPARAÇÃO';
         const tagCls = tag === 'SEPARADO' ? 'tag-separado' : 'tag-em-separacao';
 
-        const sistemicos = docAtual.sistemicos || [];
-        const rmaBase = sistemicos.find(s => s.tipo === 'RMA' && s.subtipo === 'BASE');
-
-        const subs = (docAtual.subetapas || []).filter(s => s.etapa === 3);
+        const subs = (docAtual.subetapas || []).filter(s => s.etapa === 3 && s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA');
         const pendentes = subs.filter(s => !s.concluida && !s.ignorada);
         const podeAvancar = pendentes.length === 0;
 
@@ -2570,15 +2584,10 @@ window.Etapa3 = {
 
             <h3 class="etapa-titulo">Etapa 3 — ${tag === 'SEPARADO' ? 'Separado' : 'Em Separação'}</h3>
 
-            <div class="e3-rma-box ${rmaBase ? 'ok' : 'pendente'}">
-                <div class="e3-rma-title">${rmaBase ? '✅ RMA Base registrado' : '⚠️ RMA Base obrigatório'}</div>
-                ${rmaBase ? `
-                    <div class="e3-rma-info">
-                        <span><strong>Nº:</strong> ${rmaBase.numero_documento}</span>
-                        <span><strong>Data:</strong> ${rmaBase.data_documento || '—'}</span>
-                        <span><strong>Por:</strong> ${rmaBase.registrado_por}</span>
-                    </div>
-                ` : `<div class="e3-rma-hint">É necessário registrar o RMA base para avançar.</div>`}
+            ${SitaSolicitacao.html(docAtual)}
+            <div class="sp-ferramentas">
+                ${SitaSolicitacao.pode('TECNICA') ? '<button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
+                <button type="button" class="sp-btn" data-acao="comparar">📊 Comparar com Orçamento</button>
             </div>
 
             <div class="tabela-wrapper">
@@ -2613,6 +2622,7 @@ window.Etapa3 = {
 
         this.renderItens();
         this.renderSubetapas();
+        SitaSolicitacao.ligar(container, docAtual.numero, () => SitaDocumento.render());
     },
 
     renderItens() {
@@ -2625,13 +2635,13 @@ window.Etapa3 = {
         tbody.innerHTML = arr.map((it, idx) => `
             <tr data-id="${it.id}">
                 <td class="text-center text-muted">${idx + 1}</td>
-                <td><input type="text" class="input-tabela" value="${it.codigo || ''}" readonly></td>
-                <td><input type="text" class="input-tabela" value="${(it.descricao || '').replace(/"/g, '&quot;')}" readonly></td>
-                <td><input type="text" class="input-tabela text-center" value="${it.unidade || ''}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_programada || 0}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_aditivo_saida || 0}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_separada || 0}" readonly></td>
-                <td><input type="number" class="input-tabela num" value="${it.qtd_falta || 0}" readonly></td>
+                <td>${SitaHelpers.esc(it.codigo)}</td>
+                <td>${SitaHelpers.esc(it.descricao)}</td>
+                <td class="text-center">${SitaHelpers.esc(it.unidade)}</td>
+                <td>${Number(it.qtd_programada) || 0}</td>
+                <td>${Number(it.qtd_aditivo_saida) || 0}</td>
+                <td>${Number(it.qtd_separada) || 0}</td>
+                <td>${Number(it.qtd_falta) || 0}</td>
                 <td>${SitaHelpers.badgeStatus(it.status_item)}</td>
             </tr>
         `).join('');
@@ -2640,171 +2650,23 @@ window.Etapa3 = {
     renderSubetapas() {
         const cont = document.getElementById('e3Subetapas');
         if (!cont) return;
-        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 3);
+        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 3 && s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA');
         if (subs.length === 0) { cont.innerHTML = ''; return; }
-
-        const labels = {
-            'ET3_REQUISITAR_SISTEMICO': '🧾 Requisitar material sistêmico (RMA base) — obrigatória',
-            'ET3_ADITIVO_SAIDA':        '➕ Aditivo de saída — opcional (só BACKOFFICE/GESTÃO)',
-            'ET3_DEVOLVER_LISTA_SISTEMA': '↩️ Separação devolvida e validada pelo backoffice — obrigatória'
-        };
-        const perfilUser = (SitaAuth.perfil && SitaAuth.perfil() || '').toUpperCase();
-        const ehBackoffice = perfilUser === 'BACKOFFICE' || perfilUser === 'GESTAO';
 
         cont.innerHTML = `
             <h4 class="subtitulo">⚙️ Subetapas</h4>
-            ${subs.map(s => {
-                const label = labels[s.codigo] || s.codigo;
-                const restrita = s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA';
-                const aditivoRestrito = s.codigo === 'ET3_ADITIVO_SAIDA' && !ehBackoffice;
-                const bloqueada = restrita || aditivoRestrito;
-                const opcional = s.codigo === 'ET3_ADITIVO_SAIDA';
-                const ignorada = s.ignorada === 1;
-
-                return `
-                    <div class="subetapa ${s.concluida ? 'ok' : ''} ${ignorada ? 'ignorada' : ''} ${bloqueada ? 'restrita' : ''}">
-                        <input type="checkbox" ${s.concluida ? 'checked' : ''} ${bloqueada ? 'disabled' : ''}
-                            onchange="Etapa3.toggleSubetapa('${s.codigo}', this.checked)">
-                        <span class="subetapa-label">${label}</span>
-                        ${ignorada ? `<span class="subetapa-meta">⏭ Ignorada (não se aplica)</span>` : ''}
-                        ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : ''}
-                        ${bloqueada && !s.concluida ? `<span class="subetapa-restrita">🔒 ${restrita ? 'Valide na tela de Separação' : 'Só backoffice'}</span>` : ''}
-                        ${!s.concluida && !ignorada && !bloqueada && s.codigo === 'ET3_REQUISITAR_SISTEMICO' ? `<button class="subetapa-btn" onclick="Etapa3.abrirModalRMA()">Registrar</button>` : ''}
-                        ${opcional && !s.concluida && !ignorada && ehBackoffice ? `
-                            <button class="subetapa-btn" onclick="Etapa3.abrirModalAditivo()">Adicionar Aditivo</button>
-                            <button class="subetapa-btn btn-ignorar" onclick="Etapa3.ignorar()">Não se aplica</button>
-                        ` : ''}
-                        ${ignorada ? `<button class="subetapa-btn btn-desfazer" onclick="Etapa3.reabrir('${s.codigo}')">Desfazer</button>` : ''}
-                    </div>
-                `;
-            }).join('')}
+            ${subs.map(s => `
+                <div class="subetapa ${s.concluida ? 'ok' : ''} restrita">
+                    <input type="checkbox" ${s.concluida ? 'checked' : ''} disabled>
+                    <span class="subetapa-label">↩️ Separação devolvida e validada pelo backoffice — obrigatória</span>
+                    ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : '<span class="subetapa-restrita">🔒 Valide na tela de Separação</span>'}
+                </div>
+            `).join('')}
         `;
-    },
-
-    async toggleSubetapa(codigo, marcar) {
-        try {
-            if (marcar) await SitaAPI.concluirSubetapa(this.doc.numero, codigo);
-            else await SitaAPI.reabrirSubetapa(this.doc.numero, codigo);
-            await this.recarregar();
-        } catch (e) { alert(e.message); await this.recarregar(); }
-    },
-
-    async ignorar() {
-        try {
-            await SitaAPI.ignorarSubetapa(this.doc.numero, 'ET3_ADITIVO_SAIDA');
-            await this.recarregar();
-        } catch (e) { alert(e.message); }
-    },
-
-    async reabrir(codigo) {
-        try {
-            await SitaAPI.reabrirSubetapa(this.doc.numero, codigo);
-            await this.recarregar();
-        } catch (e) { alert(e.message); }
-    },
-
-    abrirModalRMA() {
-        const sistemicos = this.doc.sistemicos || [];
-        const rmaBase = sistemicos.find(s => s.tipo === 'RMA' && s.subtipo === 'BASE');
-        if (rmaBase) { alert(`Já existe RMA base: ${rmaBase.numero_documento}`); return; }
-        this._abrirModalSistemico('RMA', 'BASE', 'Registrar RMA Base (obrigatório)');
-    },
-
-    abrirModalAditivo() { this._abrirModalAditivoSaida(); },
-
-    _abrirModalSistemico(tipo, subtipo, titulo) {
-        const antigo = document.getElementById('e3ModalSistemico');
-        if (antigo) antigo.remove();
-
-        const modal = document.createElement('div');
-        modal.id = 'e3ModalSistemico';
-        modal.className = 'modal-overlay ativo';
-        modal.innerHTML = `
-            <div class="modal-box">
-                <div class="modal-head">
-                    <h3>${titulo}</h3>
-                    <button class="btn-fechar" onclick="document.getElementById('e3ModalSistemico').remove()">✕</button>
-                </div>
-                <div class="modal-body">
-                    <label>Nº do Documento *</label>
-                    <input type="text" id="e3SistNumero" placeholder="Ex: 2601509345">
-                    <label>Data</label>
-                    <input type="date" id="e3SistData">
-                    <label>Observação</label>
-                    <textarea id="e3SistObs" rows="2" placeholder="Opcional"></textarea>
-                </div>
-                <div class="modal-foot">
-                    <button class="btn-limpar-filtros" onclick="document.getElementById('e3ModalSistemico').remove()">Cancelar</button>
-                    <button class="btn-filtrar" onclick="Etapa3.salvarSistemico('${tipo}', '${subtipo}')">💾 Registrar</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-        setTimeout(() => document.getElementById('e3SistNumero')?.focus(), 100);
-    },
-
-    async salvarSistemico(tipo, subtipo) {
-        const numero = document.getElementById('e3SistNumero')?.value.trim();
-        const data = document.getElementById('e3SistData')?.value;
-        const obs = document.getElementById('e3SistObs')?.value.trim();
-        if (!numero) { alert('Informe o nº do documento'); return; }
-        try {
-            await SitaAPI.criarSistemico(this.doc.numero, { tipo, subtipo, numero_documento: numero, data_documento: data || null, observacao: obs });
-            document.getElementById('e3ModalSistemico')?.remove();
-            await this.recarregar();
-        } catch (e) { alert(e.message); }
-    },
-
-    _abrirModalAditivoSaida() {
-        const antigo = document.getElementById('e3ModalAditivo');
-        if (antigo) antigo.remove();
-
-        const modal = document.createElement('div');
-        modal.id = 'e3ModalAditivo';
-        modal.className = 'modal-overlay ativo';
-        modal.innerHTML = `
-            <div class="modal-box">
-                <div class="modal-head">
-                    <h3>➕ Adicionar Aditivo de Saída</h3>
-                    <button class="btn-fechar" onclick="document.getElementById('e3ModalAditivo').remove()">✕</button>
-                </div>
-                <div class="modal-body">
-                    <label>Código do Material *</label>
-                    <input type="text" id="e3AditCodigo" placeholder="Ex: 90395">
-                    <label>Quantidade *</label>
-                    <input type="number" id="e3AditQtd" step="any" min="0.01">
-                    <label>Nº do Documento RMA *</label>
-                    <input type="text" id="e3AditNumDoc" placeholder="Ex: 2601509345">
-                    <label>Observação</label>
-                    <textarea id="e3AditObs" rows="2" placeholder="Opcional"></textarea>
-                </div>
-                <div class="modal-foot">
-                    <button class="btn-limpar-filtros" onclick="document.getElementById('e3ModalAditivo').remove()">Cancelar</button>
-                    <button class="btn-filtrar" onclick="Etapa3.salvarAditivo()">💾 Adicionar</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-        setTimeout(() => document.getElementById('e3AditCodigo')?.focus(), 100);
-    },
-
-    async salvarAditivo() {
-        const codigo = document.getElementById('e3AditCodigo')?.value.trim();
-        const quantidade = parseFloat(document.getElementById('e3AditQtd')?.value);
-        const numero_documento = document.getElementById('e3AditNumDoc')?.value.trim();
-        const observacao = document.getElementById('e3AditObs')?.value.trim();
-        if (!codigo || !quantidade || !numero_documento) { alert('Preencha código, quantidade e nº do documento'); return; }
-        try {
-            const resp = await SitaAPI.adicionarAditivo(this.doc.numero, { codigo, quantidade, numero_documento, observacao });
-            document.getElementById('e3ModalAditivo')?.remove();
-            await this.recarregar();
-            const msg = resp.acao === 'SOMADO' ? 'somado ao item existente' : 'novo item criado';
-            alert(`✅ Aditivo registrado (${msg})`);
-        } catch (e) { alert(e.message); }
     },
 
     async avancar() {
-        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 3);
+        const subs = (this.doc.subetapas || []).filter(s => s.etapa === 3 && s.codigo === 'ET3_DEVOLVER_LISTA_SISTEMA');
         const pendentes = subs.filter(s => !s.concluida && !s.ignorada);
         if (pendentes.length > 0) { alert('Conclua as subetapas obrigatórias antes de avançar.'); return; }
         try { await SitaAPI.avancar(this.doc.numero); location.reload(); }
@@ -2857,7 +2719,10 @@ window.Etapa4 = {
             <h3 class="etapa-titulo">Etapa 4 — Conferência</h3>
 
             ${SitaSolicitacao.html(docAtual)}
-            ${SitaSolicitacao.pode('CONFERENTE') ? '<div><button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button></div>' : ''}
+            <div class="sp-ferramentas">
+                ${SitaSolicitacao.pode('CONFERENTE') ? '<button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
+                <button type="button" class="sp-btn" data-acao="comparar">📊 Comparar com Orçamento</button>
+            </div>
 
             ${jaConferido ? `
                 <div class="e4-confirmado-box">
@@ -2933,9 +2798,7 @@ window.Etapa4 = {
         `;
 
         this.renderItens();
-        const depois = () => SitaDocumento.render();
-        container.querySelectorAll('[data-acao="solicitar"]').forEach(b => { b.onclick = () => SitaSolicitacao.pedir(docAtual.numero, depois); });
-        container.querySelectorAll('[data-sol]').forEach(b => { b.onclick = () => SitaSolicitacao.decidir(b.dataset.sol, b.dataset.acao, depois); });
+        SitaSolicitacao.ligar(container, docAtual.numero, () => SitaDocumento.render());
     },
 
     renderItens() {
@@ -3129,6 +2992,7 @@ window.Etapa5 = {
             </div>
 
             <h3 class="etapa-titulo">Etapa 5 — Expedido</h3>
+            <div class="sp-ferramentas"><button type="button" class="sp-btn" data-acao="comparar">📊 Comparar com Orçamento</button></div>
 
             <div class="mgm-cabecalho">
                 <div class="mgm-cab-row">
@@ -3174,6 +3038,7 @@ window.Etapa5 = {
         this.renderItens();
         this.renderSubetapas();
         this.configurarCabecalho();
+        SitaSolicitacao.ligar(container, docAtual.numero, () => SitaDocumento.render());
     },
 
     configurarCabecalho() {
@@ -3229,10 +3094,8 @@ window.Etapa5 = {
                         ${ignorada ? `<span class="subetapa-meta">⏭ Ignorada</span>` : ''}
                         ${s.concluida ? `<span class="subetapa-meta">✓ ${s.concluida_por}</span>` : ''}
                         ${bloqueada && !s.concluida ? `<span class="subetapa-restrita">🔒 Só backoffice</span>` : ''}
-                        ${!s.concluida && !ignorada && ehBackoffice ? `
-                            <button class="subetapa-btn" onclick="Etapa5.abrirModalAditivo()">Adicionar Aditivo</button>
-                            <button class="subetapa-btn btn-ignorar" onclick="Etapa5.ignorar()">Não se aplica</button>
-                        ` : ''}
+                        ${!ignorada && ehBackoffice ? `<button class="subetapa-btn" onclick="Etapa5.abrirModalAditivo()">Adicionar Aditivo</button>` : ''}
+                        ${!s.concluida && !ignorada && ehBackoffice ? `<button class="subetapa-btn btn-ignorar" onclick="Etapa5.ignorar()">Não se aplica</button>` : ''}
                         ${ignorada ? `<button class="subetapa-btn btn-desfazer" onclick="Etapa5.reabrir('${s.codigo}')">Desfazer</button>` : ''}
                     </div>
                 `;
@@ -3276,8 +3139,6 @@ window.Etapa5 = {
                     <input type="text" id="e5AditCodigo" placeholder="Ex: 90395">
                     <label>Quantidade *</label>
                     <input type="number" id="e5AditQtd" step="any" min="0.01">
-                    <label>Nº do Documento RMA *</label>
-                    <input type="text" id="e5AditNumDoc" placeholder="Ex: 2601509345">
                     <label>Observação</label>
                     <textarea id="e5AditObs" rows="2" placeholder="Opcional"></textarea>
                 </div>
@@ -3294,11 +3155,10 @@ window.Etapa5 = {
     async salvarAditivo() {
         const codigo = document.getElementById('e5AditCodigo')?.value.trim();
         const quantidade = parseFloat(document.getElementById('e5AditQtd')?.value);
-        const numero_documento = document.getElementById('e5AditNumDoc')?.value.trim();
         const observacao = document.getElementById('e5AditObs')?.value.trim();
-        if (!codigo || !quantidade || !numero_documento) { alert('Preencha código, quantidade e nº do documento'); return; }
+        if (!codigo || !quantidade) { alert('Preencha código e quantidade'); return; }
         try {
-            const resp = await SitaAPI.adicionarAditivoCampo(this.doc.numero, { codigo, quantidade, numero_documento, observacao });
+            const resp = await SitaAPI.adicionarAditivoCampo(this.doc.numero, { codigo, quantidade, observacao });
             document.getElementById('e5ModalAditivo')?.remove();
             await this.recarregar();
             const msg = resp.acao === 'SOMADO' ? 'somado ao item existente' : 'novo item criado';
