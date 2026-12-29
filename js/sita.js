@@ -152,6 +152,7 @@ window.SitaAPI = {
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
+    reprogramar: (numero, data_programacao, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/reprogramar`, { method: 'POST', body: JSON.stringify({ data_programacao, motivo }) }),
     pedirCancelamento: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/cancelamento`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     decidirCancelamento: (id, decisao, motivo) => SitaAPI._fetch(`/api/cancelamentos/${id}/${decisao}`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     descricaoMateriais: codigos => SitaAPI._fetch(`/api/materiais/descricao?codigos=${encodeURIComponent(codigos.join(','))}`),
@@ -3767,8 +3768,33 @@ window.SitaCancelamento = {
             ${gestao ? `<div class="sp-botoes"><button type="button" class="sp-btn" data-canc="recusar" data-id="${pedido.id}">Recusar</button>
                 <button type="button" class="sp-btn perigo" data-canc="aprovar" data-id="${pedido.id}">🚫 Aprovar cancelamento</button></div>` : ''}</div>` : '';
         const botao = !pedido && this.PODEM_PEDIR.includes(perfil) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="pedir">🚫 Cancelar obra</button>' : '';
-        container.insertAdjacentHTML('beforeend', caixa + botao);
+        const reprog = this.PODEM_PEDIR.includes(perfil) && doc.etapa_atual < 5 ? '<button type="button" class="btn-limpar-filtros" data-canc="reprogramar">📅 Reprogramar obra</button>' : '';
+        container.insertAdjacentHTML('beforeend', caixa + reprog + botao);
         container.querySelectorAll('[data-canc]').forEach(b => { b.onclick = () => this[b.dataset.canc](b.dataset.id, doc); });
+    },
+
+    reprogramar(_, doc) {
+        const m = document.createElement('div');
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Reprogramar obra">
+            <h3>📅 Reprogramar a obra ${SitaHelpers.esc(doc.obra)}</h3>
+            <p class="sp-dica">Data atual: <strong>${SitaHelpers.esc(doc.data_programacao)}</strong>. A lista de separação e o histórico são mantidos; a mudança fica registrada.</p>
+            <label>Nova data *<input type="date" value="${SitaHelpers.esc(doc.data_programacao)}"></label>
+            <label>Motivo *<textarea rows="3" maxlength="400"></textarea></label>
+            <div class="assin-erro" role="alert"></div>
+            <div class="assin-botoes"><button type="button" class="sp-btn">Voltar</button><button type="button" class="sp-btn">Reprogramar</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        const [voltar, enviar] = m.querySelectorAll('button');
+        voltar.onclick = () => m.remove();
+        enviar.onclick = async () => {
+            enviar.disabled = true;
+            try {
+                await SitaAPI.reprogramar(doc.numero, m.querySelector('input').value, m.querySelector('textarea').value);
+                m.remove();
+                await SitaDocumento.render();
+            } catch (e) { m.querySelector('.assin-erro').textContent = e.message; enviar.disabled = false; }
+        };
     },
 
     pedir(_, doc) {
@@ -3830,7 +3856,7 @@ window.SitaDossie = {
         DEVOLUCAO_FISICA_CONCLUIDA: ['✍️', 'Contagem física concluída e assinada'], APLICADO_CONCLUIDO: ['✍️', 'Aplicado em campo concluído e assinado'],
         DOCUMENTO_SISTEMICO: ['🧾', 'Documento no sistema (DMA)'], DMA: ['🧾', 'Documento no sistema (DMA)'], DOCUMENTO_CONCLUIDO: ['📁', 'Obra concluída e arquivada'],
         TRATATIVA_CRIADA: ['📌', 'Tratativa criada'], TRATATIVA_ATUALIZADA: ['📌', 'Tratativa atualizada'], TRATATIVA_RESOLVIDA: ['✅', 'Tratativa resolvida'],
-        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado']
+        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado'], REPROGRAMACAO: ['📅', 'Obra reprogramada']
     },
 
     nomeEtapa(n) { return SITA_CONFIG.ETAPAS[n]?.nome || 'Geral'; },
@@ -3895,6 +3921,7 @@ window.SitaDossie = {
             case 'CANCELAMENTO_SOLICITADO': return { texto: `Motivo: ${v(d.motivo)}` };
             case 'CANCELAMENTO_APROVADO': return { texto: `Motivo: ${v(d.motivo)}${d.pedido_por ? ` (pedido de ${esc(d.pedido_por)})` : ''}` };
             case 'CANCELAMENTO_RECUSADO': return { texto: `Pedido: ${v(d.motivo)}. Recusa: ${v(d.motivo_recusa)}` };
+            case 'REPROGRAMACAO': return { texto: `De <b>${esc(d.de)}</b> para <b>${esc(d.para)}</b>. Motivo: ${v(d.motivo)}${d.origem === 'base' ? ' (automático, pela base de programação)' : ''}` };
             case 'RESTAURACAO': return { texto: `${d.era_cancelada ? 'Obra cancelada reativada. ' : ''}Motivo: ${v(d.motivo)}` };
             default: return { texto: Object.entries(d).filter(([k]) => !k.startsWith('_')).map(([k, x]) => `${esc(k)}: ${v(typeof x === 'object' ? JSON.stringify(x) : x)}`).join(' · ') };
         }
