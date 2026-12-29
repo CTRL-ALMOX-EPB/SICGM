@@ -260,7 +260,7 @@ window.SitaHelpers = {
         const nome = doc.etapa_atual === 3 && doc.tag === 'SEPARADO' ? 'Separado'
             : doc.etapa_atual === 6 && doc.tag === 'PENDENTE_APLICADO' ? 'Pendente aplicado' : e.nome;
         let cor = nome === 'Separado' ? SITA_CONFIG.CORES.separado : e.cor;
-        if (doc.status === 'ARQUIVADO') cor = doc.tag === 'CANCELADA' ? '#b91c1c' : SITA_CONFIG.CORES.arquivado;
+        if (doc.status === 'ARQUIVADO') cor = SITA_CONFIG.CORES.arquivado; // cancelada também é arquivada: cinza
         else if (SitaHelpers.nivelForaProg(doc)) cor = SITA_CONFIG.CORES.foraProg;
         return { nome, cor };
     },
