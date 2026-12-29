@@ -33,6 +33,36 @@ window.SitaRelatorios = (() => {
         if (recarregar || !abertas.has(aba)) { abertas.add(aba); Promise.resolve(ABAS[aba].abrir()).catch(e => { const c = $('rel-' + aba); if (c) c.innerHTML = erroHtml(e); }); }
     }
 
+    // ---------- Excel e filtro de texto (comuns a todas as abas) ----------
+    const baixar = (arquivo, folhas) => {
+        if (typeof XLSX === 'undefined') return alert('Biblioteca do Excel não carregou. Recarregue a página.');
+        const wb = XLSX.utils.book_new();
+        folhas.forEach(f => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(f.linhas.length ? f.linhas : [{ 'Sem registros': '' }]), f.nome.slice(0, 31)));
+        XLSX.writeFile(wb, `${arquivo}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    };
+    // exporta as tabelas da aba (só as linhas que o filtro de texto deixou visíveis)
+    function exportarPainel(aba) {
+        const tabelas = [...$('tab-' + aba).querySelectorAll('table')];
+        if (!tabelas.length) return alert('Não há tabela para exportar nesta aba.');
+        baixar(aba, tabelas.map((t, i) => {
+            const cp = t.cloneNode(true);
+            cp.querySelectorAll('tr[hidden], button').forEach(x => x.remove());
+            return { nome: `${ABAS[aba].nome} ${i + 1}`, linhas: XLSX.utils.sheet_to_json(XLSX.utils.table_to_sheet(cp), { raw: false }) };
+        }));
+    }
+    const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    function barraFerramentas(aba) {
+        const p = $('tab-' + aba);
+        p.insertAdjacentHTML('afterbegin', `<div class="rel-filtros"><label>Filtrar <input type="search" class="rel-busca" placeholder="obra, código, nome..."></label>
+            <button class="btn-filtrar rel-xls" type="button">📥 Exportar Excel</button></div>`);
+        p.querySelector('.rel-busca').addEventListener('input', e => {
+            const t = norm(e.target.value);
+            p.querySelectorAll('tbody tr').forEach(tr => { tr.hidden = !!t && !norm(tr.textContent).includes(t); });
+        });
+        p.querySelector('.rel-xls').onclick = () => exportarPainel(aba);
+    }
+
+    let fEt = { de: '', ate: '', etapa: '', obra: '' };
     // ---------- 1. obras por etapa ----------
     async function etapas() {
         const c = $('rel-etapas'); c.innerHTML = '<div class="empty-state">⏳ Carregando...</div>';
@@ -45,15 +75,35 @@ window.SitaRelatorios = (() => {
             ['concluidas', 'Concluídas', '#4a5568', '🏁'], ['canceladas', 'Obra Cancelada', SITA_CONFIG.CORES.arquivado, '🚫']
         ];
         const dm = iso => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '—';
+        const filtrar = k => ((q.listas || {})[k] || []).filter(o => (!fEt.de || o.data >= fEt.de) && (!fEt.ate || o.data <= fEt.ate)
+            && (!fEt.obra || String(o.obra).includes(fEt.obra.replace(/\D/g, '')) || String(o.numero) === fEt.obra.trim()));
+        const visiveis = () => cartoes.filter(x => !fEt.etapa || fEt.etapa === x[0]);
         const cartao = ([k, nome, cor, ic]) => {
-            const l = (q.listas || {})[k] || [];
-            return `<div class="rel-cartao" style="--c:${cor}"><div class="rel-cartao-topo"><span class="rel-cartao-n">${q[k] || 0}</span><span class="rel-cartao-icone">${ic}</span></div>
+            const l = filtrar(k);
+            return `<div class="rel-cartao" style="--c:${cor}"><div class="rel-cartao-topo"><span class="rel-cartao-n">${l.length}</span><span class="rel-cartao-icone">${ic}</span></div>
                 <div class="rel-cartao-nome">${nome}</div>
                 <div class="rel-cartao-lista">${l.length ? l.map(o => `<a href="#" onclick="abrirDocumentoSita(${o.numero}); return false;" title="Obra ${esc(o.obra)}"><span>${esc(o.obra)}${o.nivel ? ` · nível ${o.nivel}` : ''}</span><small>${dm(o.data)}</small></a>`).join('') : '<div class="rel-cartao-vazio">Nenhuma obra</div>'}</div></div>`;
         };
-        c.innerHTML = `<div class="rel-cartoes">${cartoes.map(cartao).join('')}</div>
-            <p class="rel-nota">Fora da programação e fora de fluxo também aparecem na etapa em que a obra está (não somam no total). A data é a da programação da obra.</p>
-            <div class="rel-total"><span>Total de obras</span><b>${q.total}</b></div>`;
+        const filtrado = !!(fEt.de || fEt.ate || fEt.obra || fEt.etapa);
+        const desenhar = () => {
+            $('relEtCartoes').innerHTML = visiveis().map(cartao).join('');
+            const ids = new Set(); Object.keys(q.listas || {}).forEach(k => { if (k !== 'fora_programacao' && k !== 'fora_fluxo') filtrar(k).forEach(o => ids.add(o.numero)); });
+            $('relEtTotal').textContent = (fEt.de || fEt.ate || fEt.obra) ? ids.size : q.total;
+        };
+        c.innerHTML = `<div class="rel-filtros">
+                <label>De <input type="date" id="relEtDe" value="${fEt.de}"></label><label>Até <input type="date" id="relEtAte" value="${fEt.ate}"></label>
+                <label>Etapa <select id="relEtEtapa"><option value="">Todas</option>${cartoes.map(x => `<option value="${x[0]}"${fEt.etapa === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>
+                <label>Obra <input type="search" id="relEtObra" placeholder="nº da obra" value="${esc(fEt.obra)}"></label>
+                <button class="btn-filtrar" id="relEtLimpar" type="button">Limpar</button><button class="btn-filtrar rel-xls" id="relEtXls" type="button">📥 Exportar Excel</button></div>
+            <div class="rel-cartoes" id="relEtCartoes"></div>
+            <p class="rel-nota">Fora da programação e fora de fluxo também aparecem na etapa em que a obra está (não somam no total). A data é a da programação; os filtros de data e obra usam essa data.</p>
+            <div class="rel-total"><span>Total de obras</span><b id="relEtTotal"></b></div>`;
+        const ler = () => { fEt = { de: $('relEtDe').value, ate: $('relEtAte').value, etapa: $('relEtEtapa').value, obra: $('relEtObra').value }; desenhar(); };
+        ['relEtDe', 'relEtAte', 'relEtEtapa', 'relEtObra'].forEach(id => $(id).addEventListener('input', ler));
+        $('relEtLimpar').onclick = () => { fEt = { de: '', ate: '', etapa: '', obra: '' }; etapas(); };
+        $('relEtXls').onclick = () => baixar('obras-por-etapa', [{ nome: 'Obras por etapa', linhas: visiveis().flatMap(([k, nome]) => filtrar(k).map(o => ({
+            Etapa: nome, Obra: o.obra, 'Nº SITA': o.numero, 'Data programação': dataBR(o.data), 'Nível fora de programação': o.nivel || '' }))) }]);
+        desenhar();
     }
 
     // ---------- 2. troca de materiais ----------
@@ -217,6 +267,7 @@ window.SitaRelatorios = (() => {
     function init() {
         const nav = $('relAbas');
         nav.innerHTML = Object.entries(ABAS).map(([k, a]) => `<button class="rel-aba" data-aba="${k}">${a.icone} ${a.nome}</button>`).join('');
+        Object.keys(ABAS).filter(k => !['etapas', 'previsao', 'fotos'].includes(k)).forEach(barraFerramentas);
         nav.onclick = e => { const b = e.target.closest('.rel-aba'); if (b) mudar(b.dataset.aba); };
         mudar(location.hash.slice(1) || 'etapas');
         SITA_CANAL && (SITA_CANAL.onmessage = () => { if (['etapas', 'trocas', 'devolucoes'].includes(atual)) mudar(atual, true); });

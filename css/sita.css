@@ -3310,3 +3310,10 @@ tr.item-excede td { background: #fffbe6; }
 .rel-cartao-lista a:hover { text-decoration: underline; }
 .rel-cartao-lista small { opacity: .9; white-space: nowrap; }
 .rel-cartao-vazio { opacity: .8; font-size: 12px; padding: 8px 0; text-align: center; }
+
+/* filtros e exportação dos relatórios */
+.rel-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 14px; padding: 10px 12px; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--radius-lg); }
+.rel-filtros label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--texto-secundario); }
+.rel-filtros input, .rel-filtros select { padding: 7px 9px; border: 1px solid var(--cor-borda); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
+.rel-filtros .rel-xls { margin-left: auto; }
+.rel-painel tr[hidden] { display: none !important; }
