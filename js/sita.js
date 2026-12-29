@@ -226,16 +226,15 @@ window.SitaHelpers = {
         const b = map[st] || { cls: 'badge-pend', label: '—' };
         return `<span class="badge-status ${b.cls}">${b.label}</span>`;
     },
-    dentroDeDezDias(dataISO) {
-        if (!dataISO) return false;
-        try {
-            const hoje = new Date();
-            hoje.setHours(0, 0, 0, 0);
-            const alvo = new Date(dataISO + 'T00:00:00');
-            alvo.setHours(0, 0, 0, 0);
-            const diffDias = Math.floor((alvo - hoje) / (1000 * 60 * 60 * 24));
-            return diffDias >= 0 && diffDias <= 10;
-        } catch (_) { return false; }
+    _dias(de, ate) { return Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / 86400000); },
+    _hoje() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
+    // programada com menos de 10 dias de antecedência (só aparece nos relatórios)
+    foraDeFluxo(dataISO) { if (!dataISO) return false; const d = this._dias(this._hoje(), dataISO); return d >= 0 && d < 10; },
+    // fora de programação: nível 1 a 5 = dias entre a entrega da lista e a data programada (0 = dentro). Mesma regra do Worker.
+    nivelForaProg(doc) {
+        if (!doc.data_programacao || (!doc.lista_entregue_em && doc.status === 'ARQUIVADO')) return 0;
+        const d = this._dias(doc.lista_entregue_em || this._hoje(), doc.data_programacao);
+        return d > 5 ? 0 : Math.max(d, 1);
     },
 
     esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
@@ -262,7 +261,7 @@ window.SitaHelpers = {
             : doc.etapa_atual === 6 && doc.tag === 'PENDENTE_APLICADO' ? 'Pendente aplicado' : e.nome;
         let cor = nome === 'Separado' ? SITA_CONFIG.CORES.separado : e.cor;
         if (doc.status === 'ARQUIVADO') cor = doc.tag === 'CANCELADA' ? '#b91c1c' : SITA_CONFIG.CORES.arquivado;
-        else if (doc.is_urgente) cor = SITA_CONFIG.CORES.foraProg;
+        else if (SitaHelpers.nivelForaProg(doc)) cor = SITA_CONFIG.CORES.foraProg;
         return { nome, cor };
     },
     podeDespachar() { return ['GESTAO', 'BACKOFFICE', 'ALMOXARIFE'].includes(String(SitaAuth.perfil()).toUpperCase()); },
@@ -416,7 +415,7 @@ window.SitaIndex = {
             `<span class="legenda-item"><span class="legenda-cor" style="background:${e.cor}"></span>${e.nome}</span>`
         ).join('') + `
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.separado}"></span>Separado</span>
-            <span class="legenda-item">⚠ Fora de programação sem lista</span>
+            <span class="legenda-item">⚠ Fora de programação sem lista (N1 a N5 = dias da entrega)</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.foraProg}"></span>Fora de programação</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.arquivado}"></span>Arquivado</span>
         `;
@@ -480,10 +479,10 @@ window.SitaIndex = {
 
     pillHTML(doc) {
         const v = SitaHelpers.visual(doc);
-        const semLista = doc.is_urgente && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
+        const nivel = SitaHelpers.nivelForaProg(doc), semLista = nivel && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
         const rapido = SitaHelpers.podeDespachar() && doc.etapa_atual === 2 && doc.status !== 'ARQUIVADO' && doc.total_itens > 0;
         return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
-            title="${v.nome}${semLista ? ' · fora de programação sem lista de separação' : ''}"
+            title="${v.nome}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
             onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
             <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>
         </div>`;
@@ -561,11 +560,12 @@ window.SitaIndex = {
 
     aoMudarData() {
         const data = document.getElementById('novaObraData').value;
-        const foraProg = SitaHelpers.dentroDeDezDias(data);
+        const foraFluxo = SitaHelpers.foraDeFluxo(data), dias = data ? SitaHelpers._dias(SitaHelpers._hoje(), data) : 99;
         const aviso = document.getElementById('novaObraAviso');
-        if (foraProg) {
+        if (foraFluxo || dias <= 5) {
             aviso.style.display = 'block';
-            aviso.textContent = '🚨 Data em até 10 dias — a obra será marcada como FORA DA PROGRAMAÇÃO automaticamente.';
+            aviso.textContent = (foraFluxo ? '⚠ Menos de 10 dias de antecedência — a obra será marcada como FORA DE FLUXO (aparece nos relatórios). ' : '')
+                + (dias <= 5 ? '🚨 Se a lista de separação só chegar com até 5 dias da data, a obra vira FORA DE PROGRAMAÇÃO (nível 1 a 5 pelos dias da entrega).' : '');
         } else {
             aviso.style.display = 'none';
         }
@@ -578,7 +578,7 @@ window.SitaIndex = {
         if (!obra || !data) return SitaHelpers.toast('Preencha obra e data', 'erro');
 
         const dados = SitaHelpers.getDadosEncarregado(encarregadoSel);
-        const isUrgente = SitaHelpers.dentroDeDezDias(data);
+        const isUrgente = SitaHelpers.foraDeFluxo(data);
 
         try {
             await SitaAPI.criar({
@@ -633,7 +633,7 @@ window.SitaIndex = {
             res.innerHTML = `
                 <div class="lote-resumo">
                     <div><strong>✅ Criados:</strong> ${resp.criados}</div>
-                    ${resp.forcados_urgente > 0 ? `<div><strong>🚨 Forçados fora de programação:</strong> ${resp.forcados_urgente}</div>` : ''}
+                    ${resp.forcados_urgente > 0 ? `<div><strong>⚠ Marcadas como fora de fluxo:</strong> ${resp.forcados_urgente}</div>` : ''}
                     ${resp.erros && resp.erros.length > 0 ? `<div class="lote-erros"><strong>⚠️ Erros:</strong><ul>${resp.erros.map(e => `<li>${e.linha.obra || '?'}: ${e.motivo}</li>`).join('')}</ul></div>` : ''}
                 </div>
             `;
@@ -849,7 +849,7 @@ window.SitaSolicitacao = {
 
     pedir(numero, depois) {
         const m = document.createElement('div');
-        const linha = '<div class="sp-qtd sol-linha"><label>Código<input inputmode="numeric" class="sol-cod"></label><label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" class="sol-qtd"></label></div>';
+        const linha = '<div class="sp-qtd sol-linha"><label>Código<input inputmode="numeric" class="sol-cod"></label>' + SitaMateriais.campoDescricao() + '<label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" class="sol-qtd"></label></div>';
         m.className = 'assin-overlay';
         m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Solicitação adicional">
             <h3>➕ Solicitação adicional</h3>
@@ -860,8 +860,9 @@ window.SitaSolicitacao = {
             <div class="assin-botoes"><button type="button" class="sp-btn sol-cancelar">Cancelar</button><button type="button" class="sp-btn principal sol-enviar">Enviar para aprovação</button></div>
         </div>`;
         document.body.appendChild(m);
-        m.querySelector('.sol-cod').focus();
-        m.querySelector('.sol-mais').onclick = () => m.querySelector('.sol-linhas').insertAdjacentHTML('beforeend', linha);
+        m.querySelectorAll('.sol-linha').forEach(l => SitaMateriais.ligar(l, l.querySelector('.sol-cod')));
+        m.querySelector('.mat-desc').focus();
+        m.querySelector('.sol-mais').onclick = () => { m.querySelector('.sol-linhas').insertAdjacentHTML('beforeend', linha); const l = m.querySelector('.sol-linhas').lastElementChild; SitaMateriais.ligar(l, l.querySelector('.sol-cod')); l.querySelector('.mat-desc').focus(); };
         m.querySelector('.sol-cancelar').onclick = () => m.remove();
         const enviar = m.querySelector('.sol-enviar');
         enviar.onclick = async () => {
@@ -1660,7 +1661,7 @@ window.SitaDocumento = {
 
         document.getElementById('docHeader').innerHTML = `
             <div class="doc-header-obra">
-                <span class="doc-obra-num">${this.docAtual.obra} ${this.docAtual.is_urgente ? '🚨' : ''} ${cancelada ? '🚫' : arquivado ? '✅' : ''}</span>
+                <span class="doc-obra-num">${this.docAtual.obra} ${SitaHelpers.nivelForaProg(this.docAtual) ? `🚨 N${SitaHelpers.nivelForaProg(this.docAtual)}` : ''} ${cancelada ? '🚫' : arquivado ? '✅' : ''}</span>
                 <span class="doc-etapa-tag" style="background:${etapa.cor}">
                     ${cancelada ? 'Cancelada' : arquivado ? 'Arquivado' : etapa.nome}
                 </span>
@@ -3045,9 +3046,13 @@ window.Etapa4 = {
     incluir() {
         this.formulario('➕ Incluir material (aditivo de saída)', `
             <label>Código<input inputmode="numeric" data-c="codigo"></label>
+            ${SitaMateriais.campoDescricao()}
             <label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" data-c="quantidade"></label>
             <label>Observação (opcional)<input maxlength="200" data-c="obs"></label>`,
             valor => SitaAPI.conferencia(this.doc.numero, 'PITSTOP', 'incluir', { codigo: valor('codigo').trim(), quantidade: Number(valor('quantidade')), motivo: valor('obs') }));
+        const m = document.body.lastElementChild;
+        SitaMateriais.ligar(m, m.querySelector('[data-c="codigo"]'));
+        m.querySelector('.mat-desc').focus();
     },
 
     concluir() {
@@ -3368,6 +3373,7 @@ window.Etapa5 = {
         const lista = document.getElementById('e5AditLinhas');
         lista.insertAdjacentHTML('beforeend', `<div class="ad-linha"><div class="sp-qtd">
             <label>Código<input inputmode="numeric" class="ad-cod" placeholder="Ex: 90395"></label>
+            ${SitaMateriais.campoDescricao()}
             <label>Quantidade<input type="number" inputmode="decimal" step="any" min="0" class="ad-qtd"></label>
             <button type="button" class="sp-btn perigo ad-tirar" title="Tirar este item">✕</button></div>
             <div class="ad-desc sp-dica"></div></div>`);
@@ -3386,7 +3392,8 @@ window.Etapa5 = {
                 desc.dataset.ok = m ? '1' : '';
             } catch (e) { desc.textContent = '❌ ' + e.message; }
         };
-        cod.focus();
+        SitaMateriais.ligar(linha, cod);
+        linha.querySelector('.mat-desc').focus();
     },
 
     async salvarAditivo() {
@@ -3836,7 +3843,7 @@ window.SitaDossie = {
         const esc = SitaHelpers.esc, v = x => this.valor(x), item = i => `<b>${esc(i.codigo)}</b> ${esc(i.descricao || '')}`;
         const E = n => `${n} — ${this.nomeEtapa(n)}`;
         switch (e.tipo) {
-            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (urgente)' : ''}.` };
+            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (fora de fluxo)' : ''}.` };
             case 'ATUALIZACAO': return { texto: 'Foram alterados:', itens: this.mud(d.mudancas) };
             case 'AVANCO_ETAPA': return { texto: `Etapa <b>${E(d.de)}</b> → <b>${E(d.para)}</b>.` };
             case 'RETROCESSO_ETAPA': return { texto: `Voltou de <b>${E(d.de)}</b> para <b>${E(d.para)}</b>. Motivo: ${v(d.motivo)}` };

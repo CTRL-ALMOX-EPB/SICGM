@@ -43,12 +43,14 @@ window.SitaRelatorios = (() => {
             ['Em Devolução (DMA)', q.devolucao_dma, E[6].cor], ['Em Devolução (aplicado)', q.devolucao_aplicado, '#b8587a'],
             ['Concluídas', q.concluidas, '#6b7a8f'], ['Canceladas', q.canceladas, '#b91c1c']
         ];
-        const max = Math.max(1, ...linhas.map(l => l[1]), q.fora_programacao);
+        const max = Math.max(1, ...linhas.map(l => l[1]), q.fora_programacao, q.fora_fluxo || 0);
         const linha = ([nome, n, cor], extra = '') => `<div class="rel-linha ${extra}"><span class="rel-linha-nome"><i style="background:${cor}"></i>${nome}</span>
             <span class="rel-barra"><b style="width:${n / max * 100}%;background:${cor}"></b></span><span class="rel-linha-n">${n}</span></div>`;
         c.innerHTML = `<div class="rel-card rel-lista">${linhas.map(linha).join('')}
             ${linha(['Fora de programação', q.fora_programacao, SITA_CONFIG.CORES.foraProg], 'rel-sep')}
-            <p class="rel-nota">Fora de programação já está contada na etapa em que a obra está (não soma no total).</p>
+            ${(q.fora_programacao_niveis || []).map((n, i) => linha([`Nível ${i + 1} · lista entregue com ${i + 1} dia${i ? 's' : ''}`, n, SITA_CONFIG.CORES.foraProg])).join('')}
+            ${linha(['Fora de fluxo (programada com menos de 10 dias)', q.fora_fluxo || 0, '#7b5ea7'], 'rel-sep')}
+            <p class="rel-nota">Fora de programação e fora de fluxo já estão contadas na etapa em que a obra está (não somam no total).</p>
             <div class="rel-total"><span>Total de obras</span><b>${q.total}</b></div></div>`;
     }
 

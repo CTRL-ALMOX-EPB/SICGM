@@ -3288,3 +3288,9 @@ tr.item-excede td { background: #fffbe6; }
     .rel-tabela td[data-l]::before { content: attr(data-l); font-weight: 700; color: var(--texto-secundario); text-align: left; }
     .rel-aba { flex: 1 1 45%; }
 }
+
+/* sugestões de material (aditivos) */
+.mat-sug { border: 1px solid var(--cor-borda); border-radius: 8px; background: #fff; max-height: 220px; overflow-y: auto; margin: 4px 0 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.mat-op { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--cor-borda); background: none; padding: 8px 10px; font-size: 13px; cursor: pointer; }
+.mat-op:hover, .mat-op:focus { background: #eef4ff; }
+.mat-op i { color: var(--texto-secundario); font-style: normal; }

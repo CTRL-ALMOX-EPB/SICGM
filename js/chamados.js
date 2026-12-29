@@ -4,6 +4,8 @@ const TELAS_SISTEMA = [
     { arquivo: 'login.html', titulo: 'Login' },
     { arquivo: 'home-unificada.html', titulo: 'Home - SICGM' },
     { arquivo: 'contagem-diaria/index.html', titulo: 'Contagem Diária' },
+    { arquivo: 'contagem-diaria/semanal.html', titulo: 'Contagem Semanal' },
+    { arquivo: 'contagem-diaria/rotativa.html', titulo: 'Contagem Rotativa' },
     { arquivo: 'contagem-diaria/contagem-dmpc.html', titulo: 'Contagem Diária DMPC' },
     { arquivo: 'controles/index.html', titulo: 'Controles - Listagem' },
     { arquivo: 'controles/formulario.html', titulo: 'Controles - Formulário' },

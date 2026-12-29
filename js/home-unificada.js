@@ -36,7 +36,6 @@ const DEPARTAMENTOS_BASE = {
         descricao: 'Contagens, SITA, Painel de Controles e relatórios.',
         cor: '#3d8bfd', restrito: false,
         funcoes: [
-            { id: 'contagem-diaria-dcmd', nome: 'Contagem Diária', icone: '🧮', link: 'contagem-diaria/index.html', status: 'disponivel', modulo: 'contagem' },
             { id: 'sita-dcmd', nome: 'SITA', icone: '📋', status: 'disponivel', modulo: 'sita', temDropdown: true, dropdownItems: [
                 { nome: 'Programação', link: 'sita/index.html', modulo: 'programacao' },
                 { nome: 'Esteira', link: 'sita/esteira.html', modulo: 'sita' },
@@ -44,13 +43,15 @@ const DEPARTAMENTOS_BASE = {
                 { nome: 'Separação', link: 'sita/separacao.html', modulo: 'sita' },
                 { nome: 'Relatórios', link: 'sita/relatorios.html', modulo: 'pendencias' }
             ]},
+            { id: 'contagens-dcmd', nome: 'Contagens', icone: '🧮', status: 'disponivel', modulo: 'contagem', temDropdown: true, dropdownItems: [
+                { nome: 'Contagem Diária', link: 'contagem-diaria/index.html', modulo: 'contagem' },
+                { nome: 'Contagem Semanal', link: 'contagem-diaria/semanal.html', modulo: 'contagem' },
+                { nome: 'Contagem Rotativa', link: 'contagem-diaria/rotativa.html', modulo: 'contagem' },
+                { nome: 'Relatórios de Contagem', link: 'relatorios/relatorio-contagem.html', modulo: 'relatorios' }
+            ]},
             { id: 'indicadores-dcmd', nome: 'Indicadores', icone: '📈', link: 'power-bi/index.html', status: 'disponivel', modulo: 'relatorios' },
             { id: 'painel-controles', nome: 'Painel de Controles', icone: '🖥️', link: 'controles/index.html', status: 'disponivel', modulo: 'contagem' },
-            { id: 'dashboards-dcmd', nome: 'Dashboards', icone: '🎛️', status: 'disponivel', modulo: 'relatorios', temDropdown: true, dropdownItems: [] },
-            { id: 'relatorios-dcmd', nome: 'Relatórios', icone: '📄', status: 'disponivel', modulo: 'relatorios', temDropdown: true, dropdownItems: [
-                { nome: 'Relatório de Contagem', link: 'relatorios/relatorio-contagem.html', modulo: 'relatorios' },
-                { nome: 'Busca Trafo', link: 'relatorios/busca-trafo.html', modulo: 'relatorios' }
-            ]}
+            { id: 'ferramentas-dcmd', nome: 'Ferramentas', icone: '🛠️', status: 'disponivel', modulo: 'relatorios', temDropdown: true, dropdownItems: [] }
         ]
     },
     'DMPC': {
@@ -87,13 +88,14 @@ const DEPARTAMENTOS_BASE = {
     }
 };
 
-const DASHBOARDS_DISPONIVEIS = [
+const FERRAMENTAS_DISPONIVEIS = [
     { nome: 'Correção de Obras', link: 'dashboards/pendencia-requisicao.html' },
     { nome: 'Aditivos Sistêmicos', link: 'dashboards/aditivos-sistemicos.html' },
     { nome: 'Aditivos Físicos', link: 'dashboards/aditivos-fisicos.html' },
     { nome: 'Pendência de Devolução', link: 'dashboards/pendencia-devolucao.html' },
     { nome: 'Farol de Obras', link: 'dashboards/farol-obras.html' },
-    { nome: 'Previsão de Materiais', link: 'dashboards/previsao-materiais.html' }
+    { nome: 'Previsão de Materiais', link: 'dashboards/previsao-materiais.html' },
+    { nome: 'Busca Trafo', link: 'relatorios/busca-trafo.html' }
 ];
 
 const DEPARTAMENTOS_PROCESSOS = [
@@ -104,8 +106,8 @@ const DEPARTAMENTOS_PROCESSOS = [
 ];
 
 Object.values(DEPARTAMENTOS_BASE).forEach(d => {
-    const dash = d.funcoes.find(f => f.id.includes('dashboard'));
-    if (dash) dash.dropdownItems = DASHBOARDS_DISPONIVEIS.map(x => ({ ...x, badge: 'Ativo' }));
+    const dash = d.funcoes.find(f => f.id.includes('ferramentas'));
+    if (dash) dash.dropdownItems = FERRAMENTAS_DISPONIVEIS.map(x => ({ ...x, badge: 'Ativo' }));
 });
 
 // ============================================
