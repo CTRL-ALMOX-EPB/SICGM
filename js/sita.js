@@ -406,6 +406,8 @@ window.SitaIndex = {
 
     init() {
         this.renderLegenda();
+        // quem só visualiza a programação não cria nem importa obras
+        if (!SITA_LOCAL && !window.authService?.podeEditar('programacao')) document.querySelector('.page-header .header-right')?.remove();
         this.render();
     },
 
@@ -3768,7 +3770,7 @@ window.SitaCancelamento = {
             ${gestao ? `<div class="sp-botoes"><button type="button" class="sp-btn" data-canc="recusar" data-id="${pedido.id}">Recusar</button>
                 <button type="button" class="sp-btn perigo" data-canc="aprovar" data-id="${pedido.id}">🚫 Aprovar cancelamento</button></div>` : ''}</div>` : '';
         const botao = !pedido && this.PODEM_PEDIR.includes(perfil) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="pedir">🚫 Cancelar obra</button>' : '';
-        const reprog = this.PODEM_PEDIR.includes(perfil) && doc.etapa_atual < 5 ? '<button type="button" class="btn-limpar-filtros" data-canc="reprogramar">📅 Reprogramar obra</button>' : '';
+        const reprog = ['GESTAO', 'BACKOFFICE', 'TECNICA'].includes(perfil) && doc.etapa_atual < 5 ? '<button type="button" class="btn-limpar-filtros" data-canc="reprogramar">📅 Reprogramar obra</button>' : '';
         container.insertAdjacentHTML('beforeend', caixa + reprog + botao);
         container.querySelectorAll('[data-canc]').forEach(b => { b.onclick = () => this[b.dataset.canc](b.dataset.id, doc); });
     },
