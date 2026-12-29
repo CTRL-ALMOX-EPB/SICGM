@@ -40,7 +40,7 @@ window.MATRIZ_ACESSO_SICGM = {
         VISUALIZACAO: 'le'
     },
     programacao: {
-        GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: null,
+        GESTAO: 'edita', BACKOFFICE: 'edita', TECNICA: 'edita',
         SEPARADOR: null, ALMOXARIFE: 'edita', CONFERENTE: 'le',
         VISUALIZACAO: 'le'
     },
