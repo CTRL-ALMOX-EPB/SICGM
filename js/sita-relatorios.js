@@ -37,21 +37,23 @@ window.SitaRelatorios = (() => {
     async function etapas() {
         const c = $('rel-etapas'); c.innerHTML = '<div class="empty-state">⏳ Carregando...</div>';
         const q = (await get('/api/relatorios/obras-por-etapa')).data, E = SITA_CONFIG.ETAPAS;
-        const linhas = [
-            ['Programação', q.programacao, E[1].cor], ['Lista de Separação', q.lista, E[2].cor], ['Em Separação', q.em_separacao, E[3].cor],
-            ['Separado', q.separado, '#1e7e34'], ['Conferência', q.conferencia, E[4].cor], ['Expedido', q.expedido, E[5].cor],
-            ['Em Devolução (DMA)', q.devolucao_dma, E[6].cor], ['Em Devolução (aplicado)', q.devolucao_aplicado, '#b8587a'],
-            ['Concluídas', q.concluidas, '#6b7a8f'], ['Canceladas', q.canceladas, '#b91c1c']
+        const cartoes = [
+            ['programacao', 'Obra Programada', E[1].cor, '📅'], ['lista', 'Lista de Separação', E[2].cor, '📝'], ['em_separacao', 'Em Separação', E[3].cor, '⛏️'],
+            ['separado', 'Obra Separada', SITA_CONFIG.CORES.separado, '✅'], ['conferencia', 'Em Conferência', E[4].cor, '🔎'], ['expedido', 'Expedida', E[5].cor, '🚚'],
+            ['devolucao_dma', 'Devolução (DMA)', E[6].cor, '↩️'], ['devolucao_aplicado', 'Devolução (aplicado)', '#b8587a', '🧾'],
+            ['fora_programacao', 'Fora da Programação', SITA_CONFIG.CORES.foraProg, '🚨'], ['fora_fluxo', 'Fora de Fluxo (< 10 dias)', '#7b5ea7', '⚡'],
+            ['concluidas', 'Concluídas', '#4a5568', '🏁'], ['canceladas', 'Obra Cancelada', SITA_CONFIG.CORES.arquivado, '🚫']
         ];
-        const max = Math.max(1, ...linhas.map(l => l[1]), q.fora_programacao, q.fora_fluxo || 0);
-        const linha = ([nome, n, cor], extra = '') => `<div class="rel-linha ${extra}"><span class="rel-linha-nome"><i style="background:${cor}"></i>${nome}</span>
-            <span class="rel-barra"><b style="width:${n / max * 100}%;background:${cor}"></b></span><span class="rel-linha-n">${n}</span></div>`;
-        c.innerHTML = `<div class="rel-card rel-lista">${linhas.map(linha).join('')}
-            ${linha(['Fora de programação', q.fora_programacao, SITA_CONFIG.CORES.foraProg], 'rel-sep')}
-            ${(q.fora_programacao_niveis || []).map((n, i) => linha([`Nível ${i + 1} · lista entregue com ${i + 1} dia${i ? 's' : ''}`, n, SITA_CONFIG.CORES.foraProg])).join('')}
-            ${linha(['Fora de fluxo (programada com menos de 10 dias)', q.fora_fluxo || 0, '#7b5ea7'], 'rel-sep')}
-            <p class="rel-nota">Fora de programação e fora de fluxo já estão contadas na etapa em que a obra está (não somam no total).</p>
-            <div class="rel-total"><span>Total de obras</span><b>${q.total}</b></div></div>`;
+        const dm = iso => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '—';
+        const cartao = ([k, nome, cor, ic]) => {
+            const l = (q.listas || {})[k] || [];
+            return `<div class="rel-cartao" style="--c:${cor}"><div class="rel-cartao-topo"><span class="rel-cartao-n">${q[k] || 0}</span><span class="rel-cartao-icone">${ic}</span></div>
+                <div class="rel-cartao-nome">${nome}</div>
+                <div class="rel-cartao-lista">${l.length ? l.map(o => `<a href="#" onclick="abrirDocumentoSita(${o.numero}); return false;" title="Obra ${esc(o.obra)}"><span>${esc(o.obra)}${o.nivel ? ` · nível ${o.nivel}` : ''}</span><small>${dm(o.data)}</small></a>`).join('') : '<div class="rel-cartao-vazio">Nenhuma obra</div>'}</div></div>`;
+        };
+        c.innerHTML = `<div class="rel-cartoes">${cartoes.map(cartao).join('')}</div>
+            <p class="rel-nota">Fora da programação e fora de fluxo também aparecem na etapa em que a obra está (não somam no total). A data é a da programação da obra.</p>
+            <div class="rel-total"><span>Total de obras</span><b>${q.total}</b></div>`;
     }
 
     // ---------- 2. troca de materiais ----------

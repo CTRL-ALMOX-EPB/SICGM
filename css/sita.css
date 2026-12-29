@@ -3224,9 +3224,6 @@ tr.item-excede td { background: #fffbe6; }
 /* ============================================
    RELATÓRIOS DO SITA
    ============================================ */
-.rel-abas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.rel-aba { padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--cor-borda); background: var(--cor-superficie); color: var(--texto-principal); font-size: 13px; font-weight: 600; cursor: pointer; }
-.rel-aba.ativa { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #fff; }
 .rel-painel { display: none; }
 .rel-painel.ativo { display: block; }
 .rel-card { background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--radius-lg); box-shadow: var(--sombra-md); padding: 16px; margin-bottom: 16px; }
@@ -3286,7 +3283,6 @@ tr.item-excede td { background: #fffbe6; }
     .rel-tabela tr { display: block; border-bottom: 2px solid var(--cor-borda); padding: 6px 0; }
     .rel-tabela td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 4px; text-align: right; }
     .rel-tabela td[data-l]::before { content: attr(data-l); font-weight: 700; color: var(--texto-secundario); text-align: left; }
-    .rel-aba { flex: 1 1 45%; }
 }
 
 /* sugestões de material (aditivos) */
@@ -3294,3 +3290,23 @@ tr.item-excede td { background: #fffbe6; }
 .mat-op { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--cor-borda); background: none; padding: 8px 10px; font-size: 13px; cursor: pointer; }
 .mat-op:hover, .mat-op:focus { background: #eef4ff; }
 .mat-op i { color: var(--texto-secundario); font-style: normal; }
+
+/* abas dos relatórios: uma faixa só, rolável, com a aba ativa sublinhada */
+.rel-abas { display: flex; gap: 4px; margin-bottom: 18px; overflow-x: auto; border-bottom: 2px solid var(--cor-borda); scrollbar-width: thin; }
+.rel-aba { flex: none; padding: 10px 16px; margin-bottom: -2px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--texto-secundario); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; border-radius: 8px 8px 0 0; transition: background .15s, color .15s, border-color .15s; }
+.rel-aba:hover { background: var(--cor-fundo); color: var(--texto-principal); }
+.rel-aba.ativa { color: var(--cor-primaria-escura); border-bottom-color: var(--cor-primaria); background: var(--cor-fundo); }
+
+/* cartões coloridos de obras por etapa */
+.rel-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.rel-cartao { --c: #3d8bfd; display: flex; flex-direction: column; border-radius: 14px; background: var(--c); color: #fff; padding: 14px 14px 10px; box-shadow: var(--sombra-md); min-height: 230px; }
+.rel-cartao-topo { display: flex; justify-content: space-between; align-items: flex-start; }
+.rel-cartao-n { font-size: 38px; font-weight: 800; line-height: 1; }
+.rel-cartao-icone { font-size: 24px; opacity: .85; }
+.rel-cartao-nome { font-size: 14px; font-weight: 700; margin: 4px 0 8px; }
+.rel-cartao-lista { flex: 1; max-height: 170px; overflow-y: auto; background: rgba(255,255,255,.18); border-radius: 10px; padding: 4px 8px; scrollbar-width: thin; }
+.rel-cartao-lista a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; color: #fff; text-decoration: none; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.25); }
+.rel-cartao-lista a:last-child { border-bottom: 0; }
+.rel-cartao-lista a:hover { text-decoration: underline; }
+.rel-cartao-lista small { opacity: .9; white-space: nowrap; }
+.rel-cartao-vazio { opacity: .8; font-size: 12px; padding: 8px 0; text-align: center; }
