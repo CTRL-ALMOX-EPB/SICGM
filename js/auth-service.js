@@ -538,13 +538,14 @@ class AuthService {
             'auth/too-many-requests': '⚠️ Muitas tentativas. Tente em alguns minutos.',
             'auth/invalid-email': '❌ E-mail inválido.',
             'auth/user-disabled': '❌ Conta desativada.',
-            'auth/network-request-failed': '⚠️ Erro de rede.',
+            'auth/network-request-failed': '⚠️ Erro de rede. Confira a internet do celular e tente de novo.',
+            'auth/invalid-credential': '❌ E-mail ou matrícula incorretos. Confira os dois e tente de novo.',
         };
         if (error.message === 'Conta desativada') {
             return '❌ Conta desativada. Entre em contato com o administrador.';
         }
         if (error.message && error.message.includes('TÉCNICA')) return `❌ ${error.message}`;
-        return map[error.code] || `❌ Erro: ${error.message}`;
+        return map[error.code] || `❌ Erro: ${error.code || error.message}`;
     }
 
     showLoading(show) {

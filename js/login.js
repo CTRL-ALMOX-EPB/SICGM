@@ -28,14 +28,15 @@ document.addEventListener('DOMContentLoaded', function() {
     updateEmailPreview();
 
     function getEmailCompleto() {
-        const prefix = emailPrefix.value.trim();
+        // celular: teclado põe maiúscula/espaço sem o usuário ver; e-mail é sempre minúsculo e sem espaços
+        const prefix = emailPrefix.value.replace(/\s+/g, '').toLowerCase().split('@')[0];
         const domain = emailDomain.value;
         if (!prefix) return null;
         return `${prefix}@${domain}`;
     }
 
     function montarSenhaCompleta(matricula) {
-        return `ctrl-${matricula.trim()}`;
+        return `ctrl-${matricula.replace(/\s+/g, '')}`;
     }
 
     form.addEventListener('submit', async function(e) {
@@ -45,7 +46,7 @@ document.addEventListener('DOMContentLoaded', function() {
         mensagemSucesso.style.display = 'none';
 
         const emailCompleto = getEmailCompleto();
-        const matriculaDigitada = senhaInput.value.trim();
+        const matriculaDigitada = senhaInput.value.replace(/\s+/g, '');
 
         if (!emailCompleto) {
             mensagemErro.textContent = '⚠️ Digite a primeira parte do seu e-mail.';
