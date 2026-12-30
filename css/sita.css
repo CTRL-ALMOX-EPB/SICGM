@@ -3317,3 +3317,5 @@ tr.item-excede td { background: #fffbe6; }
 .rel-filtros input, .rel-filtros select { padding: 7px 9px; border: 1px solid var(--cor-borda); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
 .rel-filtros .rel-xls { margin-left: auto; }
 .rel-painel tr[hidden] { display: none !important; }
+.sp-item[hidden] { display: none; }
+.sp-busca { box-sizing: border-box; width: 100%; min-height: 40px; padding: 6px 12px; font-size: 16px; border: 1px solid #b9c4d1; border-radius: 8px; margin: 6px 0; }

@@ -83,7 +83,10 @@ document.addEventListener('DOMContentLoaded', function() {
             localStorage.setItem('departamentosUsuario', JSON.stringify(u.departamentos || []));
             localStorage.setItem('emailUsuario', emailCompleto);
 
-            setTimeout(() => { window.location.href = 'home-unificada.html'; }, 600);
+            // link de assinatura: depois do login volta para a página que pediu (só do próprio site)
+            const voltar = sessionStorage.getItem('sicgm_voltar'); sessionStorage.removeItem('sicgm_voltar');
+            const destino = voltar && new URL(voltar, location.href).origin === location.origin ? voltar : 'home-unificada.html';
+            setTimeout(() => { window.location.href = destino; }, 600);
         } else {
             mensagemErro.textContent = result.error || '❌ Matrícula inválida.';
             senhaInput.value = '';

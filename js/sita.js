@@ -130,7 +130,7 @@ window.SitaAPI = {
     listarSistemicos: (numero)       => SitaAPI._fetch(`/api/documentos/${numero}/sistemicos`),
     criarSistemico:   (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/sistemicos`, { method: 'POST', body: JSON.stringify(body) }),
 
-    validarSeparacao: (numero) => SitaAPI._fetch(`/api/documentos/${numero}/validar-separacao`, { method: 'POST' }),
+    validarSeparacao: (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/validar-separacao`, { method: 'POST', body: JSON.stringify(body || {}) }),
     checarSeparacao:  (numero, comFoto) => SitaAPI._fetch(`/api/documentos/${numero}/checar-separacao?foto=${comFoto ? 1 : 0}`),
     atualizarTombamento: (numero, id, body) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
     criarTombamento:  (numero, body) => SitaAPI._fetch(`/api/documentos/${numero}/tombamentos`, { method: 'POST', body: JSON.stringify(body) }),
@@ -152,6 +152,7 @@ window.SitaAPI = {
     despachar:      (numero, separador) => SitaAPI._fetch(`/api/despacho/${numero}`, { method: 'POST', body: JSON.stringify({ separador }) }),
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
+    retirarSeparacao: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/retirar-separacao`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     reprogramar: (numero, data_programacao, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/reprogramar`, { method: 'POST', body: JSON.stringify({ data_programacao, motivo }) }),
     pedirCancelamento: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/cancelamento`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     decidirCancelamento: (id, decisao, motivo) => SitaAPI._fetch(`/api/cancelamentos/${id}/${decisao}`, { method: 'POST', body: JSON.stringify({ motivo }) }),
@@ -980,6 +981,8 @@ window.SitaSeparacao = {
         const w = window.open('', '_blank');
         if (!w) { alert('Libere os pop-ups para gerar o PDF.'); return; }
         const data = v => (v ? SitaHelpers.dataBR(v) : '');
+        // versionamento: cada impressão leva data e hora; obra fora de programação leva a tag no topo
+        const impressoEm = SitaHelpers.dataHora(new Date()), nivelFora = SitaHelpers.nivelForaProg(d);
         const logo = new URL('../assets/img/logo-control.png', location.href).href;
         const colunas = devolucao
             ? [['ITEM', 4], ['CÓDIGO', 8], ['DESCRIÇÃO', 30], ['UNIDADE DE MEDIDA', 7], ['ADITIVO (SAÍDA)', 8], ['QTD. RMA', 8], ['QTD. SEPARADA', 9], ['ADIT. CAMPO', 7], ['DEVOLVIDA', 7], ['APLICADA', 6], ['NÃO DEVOLV.', 6]]
@@ -1012,6 +1015,8 @@ window.SitaSeparacao = {
             .cab b { font-size: 7pt; white-space: nowrap; }
             .cab .titulo { font-size: 13pt; font-weight: bold; text-align: center; height: 7mm; position: relative; }
             .cab img { position: absolute; left: 4px; top: 2px; height: 6mm; }
+            .cab .fora { background: #c62828; color: #fff; font-weight: bold; font-size: 11pt; text-align: center; height: 6mm; }
+            .cab .impresso { font-size: 7pt; text-align: right; height: 4mm; }
             .cab .obra { font-size: 14pt; font-weight: bold; text-align: center; }
             .assinaturas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin-top: 4mm; text-align: center; font-size: 7pt; break-inside: avoid; }
             .ass { display: block; width: 100%; height: 14mm; object-fit: contain; border-bottom: 1px solid #000; margin-bottom: 1mm; }
@@ -1022,13 +1027,15 @@ window.SitaSeparacao = {
             <table>
                 <colgroup>${colunas.map(([, l]) => `<col style="width:${l}%">`).join('')}</colgroup>
                 <thead class="cab">
+                    ${nivelFora ? `<tr><td colspan="${7 + extra}" class="fora">⚠ FORA DE PROGRAMAÇÃO · NÍVEL ${nivelFora}</td></tr>` : ''}
+                    <tr><td colspan="${7 + extra}" class="impresso">Impresso em ${impressoEm}</td></tr>
                     <tr><td colspan="4" class="titulo"><img src="${logo}" alt="Control">MOVIMENTAÇÃO GERAL DE MATERIAIS (MGM)</td>
                         <td colspan="2"><b>PROGRAMAÇÃO:</b></td><td class="c" colspan="${1 + extra}"><b>${data(d.data_programacao)}</b></td></tr>
                     <tr><td colspan="2"><b>SEPARADOR:</b></td><td>${esc(d.separador_nome)}</td><td colspan="2" class="c"><b>Nº OBRA</b></td>
                         <td colspan="${2 + extra}"><b>CHECAGEM</b></td></tr>
                     <tr><td colspan="2"><b>MATRÍCULA:</b></td><td>${esc(d.separador)}</td><td colspan="2" rowspan="2" class="obra">${esc(d.obra)}</td>
                         <td colspan="${2 + extra}" rowspan="2"></td></tr>
-                    <tr><td colspan="2"><b>DATA SEP.:</b></td><td>${data(d.data_separacao)}</td></tr>
+                    <tr><td colspan="2"><b>DATA SEP.:</b></td><td>${d.data_separacao ? SitaHelpers.dataHora(d.data_separacao) : ''}</td></tr>
                     <tr><td colspan="2"><b>ENCARREGADO:</b></td><td>${esc(d.encarregado)}${d.equipe_encarregado ? ` (${esc(d.equipe_encarregado)})` : ''}</td>
                         <td colspan="2"><b>MATRÍCULA:</b></td><td colspan="${2 + extra}">${esc(d.matricula_encarregado)}</td></tr>
                     ${d.obs_inicial ? `<tr><td colspan="${7 + extra}"><b>OBS:</b> ${esc(d.obs_inicial)}</td></tr>` : ''}
@@ -1175,6 +1182,7 @@ window.SitaSeparacao = {
                 ${SitaSolicitacao.pode('TECNICA') ? '<button type="button" class="btn-limpar-filtros" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
             </div>
             ${aviso ? `<div class="sp-aviso ${aviso[0]}">${aviso[1]}</div>` : ''}
+            <input type="search" class="sp-busca" data-busca placeholder="🔍 Buscar material (código ou descrição)" autocomplete="off">
             ${SitaSolicitacao.html(doc)}
             ${SitaAssinatura.html(doc, 'SEPARACAO')}
             <div class="sp-itens">${itens.map((it, n) => this.cartao(it, n)).join('')}</div>
@@ -1457,6 +1465,14 @@ window.SitaSeparacao = {
                     titulo: `Assinar a separação da obra ${this.docAtual.obra}`,
                     nome: this.docAtual.separador_nome || SitaAuth.nome(),
                     botao: '✅ Assinar e validar',
+                    alternativa: {
+                        rotulo: '🔗 Separador ausente: validar e gerar link',
+                        fazer: async () => {
+                            const r = await SitaAPI.validarSeparacao(numero, { assinatura_pendente: true });
+                            await this.abrirDrawer(numero);
+                            SitaAssinatura.mostrarLink(r.token, 'o separador', this.docAtual.separador_nome);
+                        }
+                    },
                     salvar: async (nome, assinatura) => {
                         await SitaAPI.concluirSubetapa(numero, 'ET3_DEVOLVER_LISTA_SISTEMA', undefined, { nome, assinatura });
                         await SitaAPI.validarSeparacao(numero);
@@ -2891,7 +2907,7 @@ window.Etapa4 = {
             ${almox ? '' : '<button type="button" class="sp-btn" data-conf="conferir">✓ Conferido</button><button type="button" class="sp-btn" data-conf="incluir">➕ Incluir material</button>'}
             <label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-foto="itens" hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-foto="itens" hidden></label>
         </div>` : '';
-        return `<p class="sp-dica">${conf ? `${feitos} de ${itens.length} itens conferidos` : `${itens.length} itens`}</p>${barra}
+        return `<p class="sp-dica">${conf ? `${feitos} de ${itens.length} itens conferidos` : `${itens.length} itens`}</p>${barra}<input type="search" class="sp-busca" data-busca placeholder="🔍 Buscar material (código ou descrição)" autocomplete="off">
             <div class="sp-itens">${itens.map((it, n) => this.cartao(it, n, tipo)).join('')}</div>
             ${this.editavel ? `<button type="button" class="sp-btn principal conf-concluir" data-conf="concluir">${almox ? '✅ Finalizar e assinar' : '🚚 Conferir, assinar e expedir'}</button>` : ''}`;
     },
@@ -3521,7 +3537,7 @@ window.Etapa6 = {
 
     assinaturas(tipo) {
         const a = SitaAssinatura.painelTipos(this.doc, [`${tipo}_ALMOXARIFE`, `${tipo}_${this.PARTES[tipo].terceiro.toUpperCase()}`]);
-        return a ? `<div class="assin-grid">${a}</div>` : '';
+        return (a ? `<div class="assin-grid">${a}</div>` : '') + (tipo === 'APLICADO' ? SitaAssinatura.linkPendente(this.doc, 'ENCARREGADO') : '');
     },
 
     itensHTML(tipo) {
@@ -3536,6 +3552,7 @@ window.Etapa6 = {
                 <button type="button" class="sp-btn" data-dev="salvar">💾 Salvar quantidades</button>
                 ${foto ? `<label class="sp-btn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-dev-foto hidden></label><label class="sp-btn">🖼️ Galeria<input type="file" accept="image/*" data-dev-foto hidden></label>` : ''}
             </div>
+            <input type="search" class="sp-busca" data-busca placeholder="🔍 Buscar material (código ou descrição)" autocomplete="off">
             <p class="sp-dica">${tipo === 'DEVOLUCAO' ? 'Anote o que está fisicamente no almoxarife. Quem tem quantidade devolvida precisa de foto.' : 'Lance o que o encarregado disser, mesmo que passe do expedido: a auditoria confere depois. O que sobrar vira não devolvido.'}</p>
             <div class="sp-itens">${itens.map((it, n) => {
                 const exp = this.expedido(it), dev = Number(it.qtd_devolvida) || 0;
@@ -3670,6 +3687,14 @@ window.Etapa6 = {
                     titulo: `${tipo === 'DEVOLUCAO' ? 'Devolução' : 'Aplicado'} da obra ${this.doc.obra}: assinatura do ${terceiro}`,
                     nome: tipo === 'APLICADO' ? this.doc.encarregado || '' : '',
                     botao: '✅ Assinar e finalizar',
+                    alternativa: tipo === 'APLICADO' ? {
+                        rotulo: '🔗 Encarregado ausente: finalizar e gerar link',
+                        fazer: async () => {
+                            const r = await SitaAPI.devolucao(numero, p.rota, 'concluir', { almoxarife, encarregado_depois: true });
+                            await SitaDocumento.render();
+                            SitaAssinatura.mostrarLink(r.token, 'o encarregado', this.doc?.encarregado);
+                        }
+                    } : null,
                     salvar: async (nomeT, assinaturaT) => {
                         await SitaAPI.devolucao(numero, p.rota, 'concluir', { almoxarife, [p.terceiro]: { nome: nomeT, assinatura: assinaturaT } });
                         await SitaDocumento.render();
@@ -3771,8 +3796,30 @@ window.SitaCancelamento = {
                 <button type="button" class="sp-btn perigo" data-canc="aprovar" data-id="${pedido.id}">🚫 Aprovar cancelamento</button></div>` : ''}</div>` : '';
         const botao = !pedido && this.PODEM_PEDIR.includes(perfil) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="pedir">🚫 Cancelar obra</button>' : '';
         const reprog = ['GESTAO', 'BACKOFFICE', 'TECNICA'].includes(perfil) && doc.etapa_atual < 5 ? '<button type="button" class="btn-limpar-filtros" data-canc="reprogramar">📅 Reprogramar obra</button>' : '';
-        container.insertAdjacentHTML('beforeend', caixa + reprog + botao);
+        const retirar = SitaHelpers.podeDespachar() && (doc.etapa_atual === 3 || doc.etapa_atual === 4) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="retirarSeparacao">↩️ Retirar separação</button>' : '';
+        container.insertAdjacentHTML('beforeend', caixa + reprog + retirar + botao);
         container.querySelectorAll('[data-canc]').forEach(b => { b.onclick = () => this[b.dataset.canc](b.dataset.id, doc); });
+    },
+
+    retirarSeparacao(_, doc) {
+        const m = document.createElement('div');
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Retirar separação">
+            <h3>↩️ Retirar a separação da obra ${SitaHelpers.esc(doc.obra)}</h3>
+            <p class="sp-dica">Use quando o material foi recolhido. A obra volta para a <strong>Lista de Separação</strong>: a lista de itens fica; saem o separador, as quantidades separadas, os tombamentos e as conferências. As assinaturas ficam no histórico como anuladas.</p>
+            <label>Motivo *<textarea rows="3" maxlength="400" placeholder="Ex.: obra reprogramada para março, material recolhido"></textarea></label>
+            <div class="assin-erro" role="alert"></div>
+            <div class="assin-botoes"><button type="button" class="sp-btn">Voltar</button><button type="button" class="sp-btn perigo">Retirar separação</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        const [voltar, enviar] = m.querySelectorAll('button');
+        voltar.onclick = () => m.remove();
+        enviar.onclick = async () => {
+            enviar.disabled = true;
+            try { await SitaAPI.retirarSeparacao(doc.numero, m.querySelector('textarea').value); m.remove(); await SitaDocumento.render(); }
+            catch (e) { m.querySelector('.assin-erro').textContent = e.message; enviar.disabled = false; }
+        };
+        m.querySelector('textarea').focus();
     },
 
     reprogramar(_, doc) {
@@ -3858,7 +3905,7 @@ window.SitaDossie = {
         DEVOLUCAO_FISICA_CONCLUIDA: ['✍️', 'Contagem física concluída e assinada'], APLICADO_CONCLUIDO: ['✍️', 'Aplicado em campo concluído e assinado'],
         DOCUMENTO_SISTEMICO: ['🧾', 'Documento no sistema (DMA)'], DMA: ['🧾', 'Documento no sistema (DMA)'], DOCUMENTO_CONCLUIDO: ['📁', 'Obra concluída e arquivada'],
         TRATATIVA_CRIADA: ['📌', 'Tratativa criada'], TRATATIVA_ATUALIZADA: ['📌', 'Tratativa atualizada'], TRATATIVA_RESOLVIDA: ['✅', 'Tratativa resolvida'],
-        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado'], REPROGRAMACAO: ['📅', 'Obra reprogramada']
+        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado'], REPROGRAMACAO: ['📅', 'Obra reprogramada'], SEPARACAO_RETIRADA: ['↩️', 'Separação retirada'], ASSINATURA_POSTERIOR: ['✍️', 'Assinatura por link']
     },
 
     nomeEtapa(n) { return SITA_CONFIG.ETAPAS[n]?.nome || 'Geral'; },
@@ -3923,6 +3970,8 @@ window.SitaDossie = {
             case 'CANCELAMENTO_SOLICITADO': return { texto: `Motivo: ${v(d.motivo)}` };
             case 'CANCELAMENTO_APROVADO': return { texto: `Motivo: ${v(d.motivo)}${d.pedido_por ? ` (pedido de ${esc(d.pedido_por)})` : ''}` };
             case 'CANCELAMENTO_RECUSADO': return { texto: `Pedido: ${v(d.motivo)}. Recusa: ${v(d.motivo_recusa)}` };
+            case 'ASSINATURA_POSTERIOR': return { texto: `${esc(d.nome)} assinou pelo link (${d.tipo === 'SEPARADOR' ? 'separador' : 'encarregado'}).` };
+            case 'SEPARACAO_RETIRADA': return { texto: `Voltou da etapa <b>${esc(d.de)}</b> para a Lista de Separação. Motivo: ${v(d.motivo)}` };
             case 'REPROGRAMACAO': return { texto: `De <b>${esc(d.de)}</b> para <b>${esc(d.para)}</b>. Motivo: ${v(d.motivo)}${d.origem === 'base' ? ' (automático, pela base de programação)' : ''}` };
             case 'RESTAURACAO': return { texto: `${d.era_cancelada ? 'Obra cancelada reativada. ' : ''}Motivo: ${v(d.motivo)}` };
             default: return { texto: Object.entries(d).filter(([k]) => !k.startsWith('_')).map(([k, x]) => `${esc(k)}: ${v(typeof x === 'object' ? JSON.stringify(x) : x)}`).join(' · ') };
@@ -4072,7 +4121,7 @@ window.SitaAssinatura = {
         const esc = SitaHelpers.esc;
         const cartao = (rotulo, a) => a
             ? `<figure class="assin-card"><img src="${esc(a.imagem)}" alt="Assinatura de ${esc(a.nome)}"><figcaption><strong>${rotulo}</strong>${esc(a.nome)}${a.matricula ? ` · ${esc(a.matricula)}` : ''}<br>${SitaHelpers.dataHora(a.registrado_em)}</figcaption></figure>`
-            : `<div class="assin-card vazio"><strong>${rotulo}</strong><em>pendente</em></div>`;
+            : `<div class="assin-card vazio"><strong>${rotulo}</strong><em>pendente</em>${rotulo === 'Separador' ? this.linkPendente(doc, 'SEPARADOR') : rotulo === 'Aplicado · encarregado' ? this.linkPendente(doc, 'ENCARREGADO') : ''}</div>`;
         const etapas = [['SEPARACAO', 'Separador'], ['ALMOXARIFADO', 'Almoxarifado'], ['PITSTOP', 'Pitstop'], ['DEVOLUCAO_ALMOXARIFE', 'Devolução · almoxarife'], ['DEVOLUCAO_CONFERENTE', 'Devolução · conferente'], ['APLICADO_ALMOXARIFE', 'Aplicado · almoxarife'], ['APLICADO_ENCARREGADO', 'Aplicado · encarregado']]
             .map(([tipo, rotulo]) => cartao(rotulo, this.vigente(doc, tipo))).join('');
         const aditivos = this.lotes(doc).map(l => { const x = l[0]; return `<div class="assin-aditivo">
@@ -4097,14 +4146,41 @@ window.SitaAssinatura = {
         return tipos.map(t => this.vigente(doc, t)).filter(Boolean).map(a => `<figure class="assin-card"><img src="${esc(a.imagem)}" alt="Assinatura de ${esc(a.nome)}"><figcaption><strong>${esc(a.nome)}</strong>${a.matricula ? esc(a.matricula) + '<br>' : ''}${SitaHelpers.dataHora(a.registrado_em)}</figcaption></figure>`).join('');
     },
 
+    // link de assinatura posterior ainda aberto (o token só vem para backoffice/gestão)
+    linkPendente(doc, tipoLink) {
+        const l = (doc.links_assinatura || []).filter(x => x.tipo === tipoLink && x.status === 'PENDENTE').pop();
+        if (!l) return '';
+        const quem = tipoLink === 'SEPARADOR' ? 'do separador' : 'do encarregado';
+        return `<div class="sp-aviso alerta">⏳ Assinatura ${quem} pendente${l.token ? ` <button type="button" class="sp-btn" data-link-ass="${SitaHelpers.esc(l.token)}" data-quem="${quem}">🔗 Ver / copiar link</button>` : ''}</div>`;
+    },
+
+    urlLink(token) { return new URL(`assinar.html?t=${token}`, location.href).href; },
+
+    mostrarLink(token, quem, nome) {
+        const url = this.urlLink(token), esc = SitaHelpers.esc;
+        const m = document.createElement('div');
+        m.className = 'assin-overlay';
+        m.innerHTML = `<div class="assin-caixa" role="dialog" aria-modal="true" aria-label="Link de assinatura">
+            <h3>🔗 Link para ${esc(quem)} assinar${nome ? `: ${esc(nome)}` : ''}</h3>
+            <p class="sp-dica">${quem === 'o separador' ? 'O separador precisa entrar no SICGM com o próprio usuário para assinar; outro usuário não consegue.' : 'O encarregado abre o link no celular e assina, sem login.'} O link vale uma vez e fica guardado na obra.</p>
+            <input type="text" readonly value="${esc(url)}" onclick="this.select()">
+            <div class="assin-botoes"><button type="button" class="btn-limpar-filtros">Fechar</button>
+                <a class="btn-limpar-filtros" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Assinatura da obra: ' + url)}">WhatsApp</a>
+                <button type="button" class="btn-filtrar">📋 Copiar</button></div></div>`;
+        document.body.appendChild(m);
+        const [fechar, copiar] = m.querySelectorAll('button');
+        fechar.onclick = () => m.remove();
+        copiar.onclick = async () => { try { await navigator.clipboard.writeText(url); copiar.textContent = '✅ Copiado'; } catch (_) { m.querySelector('input').select(); } };
+    },
+
     html(doc, tipo) {
         const a = this.vigente(doc, tipo);
-        if (!a) return '';
+        if (!a) return tipo === 'SEPARACAO' ? this.linkPendente(doc, 'SEPARADOR') : '';
         return `<figure class="assin-salva"><img src="${SitaHelpers.esc(a.imagem)}" alt="Assinatura de ${SitaHelpers.esc(a.nome)}">
             <figcaption>✍️ ${SitaHelpers.esc(a.nome)} · ${SitaHelpers.dataHora(a.registrado_em)}</figcaption></figure>`;
     },
 
-    abrir({ titulo, nome, salvar, botao: rotulo = '✅ Assinar e devolver' }) {
+    abrir({ titulo, nome, salvar, botao: rotulo = '✅ Assinar e devolver', alternativa = null }) {
         if (!window.SignaturePad) { alert('Biblioteca de assinatura não carregada. Recarregue a página.'); return; }
         const modal = document.createElement('div');
         modal.className = 'assin-overlay';
@@ -4117,6 +4193,7 @@ window.SitaAssinatura = {
                 <div class="assin-botoes">
                     <button type="button" class="btn-limpar-filtros" data-acao="limpar">Limpar</button>
                     <button type="button" class="btn-limpar-filtros" data-acao="cancelar">Cancelar</button>
+                    ${alternativa ? `<button type="button" class="btn-limpar-filtros" data-acao="alt">${SitaHelpers.esc(alternativa.rotulo)}</button>` : ''}
                     <button type="button" class="btn-filtrar" data-acao="ok">${rotulo}</button>
                 </div>
             </div>`;
@@ -4147,7 +4224,11 @@ window.SitaAssinatura = {
             if (!botao) return;
             if (botao.dataset.acao === 'limpar') pad.clear();
             else if (botao.dataset.acao === 'cancelar') fechar();
-            else {
+            else if (botao.dataset.acao === 'alt') {
+                botao.disabled = true;
+                try { await alternativa.fazer(); fechar(); }
+                catch (err) { erro.textContent = err.message; botao.disabled = false; }
+            } else {
                 const quem = campo.value.trim();
                 if (!quem || pad.isEmpty()) { erro.textContent = 'Informe o nome e assine no quadro.'; return; }
                 botao.disabled = true;
@@ -4157,3 +4238,20 @@ window.SitaAssinatura = {
         });
     }
 };
+
+// Busca de material (código ou descrição) nas telas de separação, conferência e devolução: esconde os cartões que não batem.
+document.addEventListener('input', e => {
+    const campo = e.target.closest?.('input[data-busca]');
+    if (!campo) return;
+    const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const termos = norm(campo.value).split(/\s+/).filter(Boolean);
+    let bloco = campo.parentElement;
+    while (bloco && !bloco.querySelector('.sp-itens')) bloco = bloco.parentElement;
+    bloco?.querySelectorAll('.sp-item').forEach(c => { const t = norm(c.querySelector('.sp-item-topo')?.textContent || c.textContent); c.hidden = !termos.every(x => t.includes(x)); });
+});
+
+// Copiar/ver o link de assinatura pendente (botão desenhado em várias telas)
+document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-link-ass]');
+    if (b) SitaAssinatura.mostrarLink(b.dataset.linkAss, b.dataset.quem === 'do separador' ? 'o separador' : 'o encarregado');
+});

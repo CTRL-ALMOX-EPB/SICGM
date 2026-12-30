@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SITA — Assinatura da obra</title>
+    <link rel="icon" href="../assets/img/favicon.ico">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/design-system.css">
+    <style>
+        body { background: #f4f6f9; }
+        .ass-pagina { max-width: 640px; margin: 0 auto; padding: 16px; font-family: system-ui, sans-serif; }
+        .ass-cartao { background: #fff; border: 1px solid #d5dbe3; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+        .ass-cartao h1 { font-size: 20px; margin: 0 0 4px; }
+        .ass-msg { padding: 12px; border-radius: 8px; margin: 8px 0; }
+        .ass-msg.ok { background: #e6f4ea; color: #1e6b30; }
+        .ass-msg.erro { background: #fdecea; color: #a02020; }
+        .ass-msg.info { background: #eef3fb; color: #1d3f72; }
+        .ass-itens { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .ass-itens th, .ass-itens td { border-bottom: 1px solid #e3e8ee; padding: 4px 6px; text-align: left; }
+        .ass-itens td.n { text-align: right; white-space: nowrap; }
+        .ass-pagina input[type=text] { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; padding: 6px 10px; border: 1px solid #b9c4d1; border-radius: 8px; }
+        .ass-pagina canvas { width: 100%; height: 200px; border: 2px dashed #8aa0b8; border-radius: 8px; background: #fff; touch-action: none; display: block; margin: 8px 0; }
+        .ass-botoes { display: flex; gap: 8px; }
+        .ass-botoes button { flex: 1; min-height: 46px; font-size: 16px; border-radius: 8px; border: 1px solid #1a4fa0; background: #fff; color: #1a4fa0; }
+        .ass-botoes button.principal { background: #1a4fa0; color: #fff; }
+    </style>
+</head>
+<body>
+<main class="ass-pagina" id="assPagina"><div class="ass-cartao">Carregando…</div></main>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/firebase-init.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/perfis.js"></script>
+<script src="../js/auth-service.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+<script src="../js/sita-assinar.js"></script>
+</body>
+</html>
