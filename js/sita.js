@@ -4255,3 +4255,29 @@ document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-link-ass]');
     if (b) SitaAssinatura.mostrarLink(b.dataset.linkAss, b.dataset.quem === 'do separador' ? 'o separador' : 'o encarregado');
 });
+
+// Teclado no PC (separação, conferência, devolução e aplicado): Enter e setas ↑/↓ andam entre os materiais na mesma coluna;
+// ←/→ andam entre os campos do mesmo material. Na busca, Enter/↓ vai para o primeiro material que sobrou.
+document.addEventListener('keydown', e => {
+    const alvo = e.target;
+    if (!alvo?.matches?.('input') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const busca = alvo.matches('[data-busca]');
+    const cartao = alvo.closest('.sp-item');
+    if (!busca && !cartao) return;
+    if (!['Enter', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key) || (e.shiftKey && e.key === 'Enter')) return;
+    const bloco = busca ? alvo.parentElement : cartao.closest('.sp-itens');
+    const area = busca ? (() => { let b = alvo.parentElement; while (b && !b.querySelector('.sp-itens')) b = b.parentElement; return b; })() : bloco;
+    if (!area) return;
+    const campos = [...area.querySelectorAll('.sp-item input:not([type=checkbox]):not([type=file]):not([type=hidden]):not(:disabled)')].filter(i => i.offsetParent !== null);
+    const coluna = i => i.dataset.campo || (i.dataset.q !== undefined ? 'q' : i.dataset.slot !== undefined ? 'slot' : 'outro');
+    const ir = i => { if (!i) return; e.preventDefault(); i.focus(); i.select?.(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    if (busca) { if (e.key === 'Enter' || e.key === 'ArrowDown') ir(campos.find(i => coluna(i) !== 'slot') || campos[0]); return; }
+    const vertical = e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp';
+    if (vertical) {
+        const mesma = campos.filter(i => coluna(i) === coluna(alvo)), pos = mesma.indexOf(alvo);
+        ir(mesma[pos + (e.key === 'ArrowUp' ? -1 : 1)]);
+    } else {
+        const doCartao = campos.filter(i => i.closest('.sp-item') === cartao), pos = doCartao.indexOf(alvo);
+        ir(doCartao[pos + (e.key === 'ArrowLeft' ? -1 : 1)]);
+    }
+});
