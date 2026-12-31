@@ -73,7 +73,7 @@ window.SitaRelatorios = (() => {
             ['programacao', 'Obra Programada', E[1].cor, '📅'], ['lista', 'Lista de Separação', E[2].cor, '📝'], ['em_separacao', 'Em Separação', E[3].cor, '⛏️'],
             ['separado', 'Obra Separada', SITA_CONFIG.CORES.separado, '✅'], ['conferencia', 'Em Conferência', E[4].cor, '🔎'], ['expedido', 'Expedida', E[5].cor, '🚚'],
             ['devolucao_dma', 'Devolução (DMA)', E[6].cor, '↩️'], ['devolucao_aplicado', 'Devolução (aplicado)', '#b8587a', '🧾'],
-            ['fora_programacao', 'Fora da Programação', SITA_CONFIG.CORES.foraProg, '🚨'], ['fora_fluxo', 'Atraso de MGM', '#7b5ea7', '⚡'],
+            ['fora_programacao', 'Fora da Programação', SITA_CONFIG.CORES.foraProg, '🚨'], ['atraso_mgm', 'Atraso de MGM', '#7b5ea7', '⚡'],
             ['concluidas', 'Concluídas', '#4a5568', '🏁'], ['canceladas', 'Obra Cancelada', SITA_CONFIG.CORES.arquivado, '🚫']
         ];
         const dm = iso => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '—';
@@ -89,7 +89,7 @@ window.SitaRelatorios = (() => {
         const filtrado = !!(fEt.de || fEt.ate || fEt.obra || fEt.etapa);
         const desenhar = () => {
             $('relEtCartoes').innerHTML = visiveis().map(cartao).join('');
-            const ids = new Set(); Object.keys(q.listas || {}).forEach(k => { if (k !== 'fora_programacao' && k !== 'fora_fluxo') filtrar(k).forEach(o => ids.add(o.numero)); });
+            const ids = new Set(); Object.keys(q.listas || {}).forEach(k => { if (k !== 'fora_programacao' && k !== 'atraso_mgm') filtrar(k).forEach(o => ids.add(o.numero)); });
             $('relEtTotal').textContent = (fEt.de || fEt.ate || fEt.obra) ? ids.size : q.total;
         };
         c.innerHTML = `<div class="rel-filtros">
@@ -104,7 +104,7 @@ window.SitaRelatorios = (() => {
         ['relEtDe', 'relEtAte', 'relEtEtapa', 'relEtObra'].forEach(id => $(id).addEventListener('input', ler));
         $('relEtLimpar').onclick = () => { fEt = { de: '', ate: '', etapa: '', obra: '' }; etapas(); };
         $('relEtXls').onclick = () => baixar('obras-por-etapa', [{ nome: 'Obras por etapa', linhas: visiveis().flatMap(([k, nome]) => filtrar(k).map(o => ({
-            Etapa: nome, Obra: o.obra, 'Nº SITA': o.numero, 'Data programação': dataBR(o.data), 'Nível fora de programação': o.nivel || '' }))) }]);
+            Etapa: nome, Obra: o.obra, 'Nº SITA': o.numero, 'Data programação': dataBR(o.data), 'Nível (1 a 5)': o.nivel || '' }))) }]);
         desenhar();
     }
 

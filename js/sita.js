@@ -232,11 +232,22 @@ window.SitaHelpers = {
     _hoje() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
     // programada com menos de 10 dias de antecedência (só aparece nos relatórios)
     foraDeFluxo(dataISO) { if (!dataISO) return false; const d = this._dias(this._hoje(), dataISO); return d >= 0 && d < 10; },
-    // fora de programação: nível 1 a 5 = dias entre a entrega da lista e a data programada (0 = dentro). Mesma regra do Worker.
+    // fora de programação: programada (criada ou reprogramada) com 5 dias ou menos; nível 1 a 5 = esses dias. Mesma regra do Worker.
     nivelForaProg(doc) {
-        if (!doc.data_programacao || (!doc.lista_entregue_em && doc.status === 'ARQUIVADO')) return 0;
-        const d = this._dias(doc.lista_entregue_em || this._hoje(), doc.data_programacao);
+        const desde = doc.programada_em || (doc.criado_em && new Date(doc.criado_em).toLocaleDateString('en-CA', { timeZone: 'America/Fortaleza' }));
+        if (!desde || !doc.data_programacao || doc.tag === 'CANCELADA') return 0;
+        const d = this._dias(desde, doc.data_programacao);
         return d > 5 ? 0 : Math.max(d, 1);
+    },
+    // atraso de MGM: faltam 10 dias ou menos e não há lista de separação; não muda a cor
+    atrasoMgm(doc) {
+        return !!doc.data_programacao && doc.status !== 'ARQUIVADO' && doc.tag !== 'CANCELADA' && doc.total_itens === 0
+            && this._dias(this._hoje(), doc.data_programacao) <= 10;
+    },
+    semSeparador(doc) { return !!this.nivelForaProg(doc) && doc.status !== 'ARQUIVADO' && doc.etapa_atual <= 3 && !doc.separador; },
+    marcas(doc) {
+        return (this.atrasoMgm(doc) ? '<span class="marca-atraso">MGM</span>' : '')
+            + (this.semSeparador(doc) ? '<span class="marca-sem-sep">SEM SEPARADOR</span>' : '');
     },
 
     esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
@@ -422,6 +433,7 @@ window.SitaIndex = {
             <span class="legenda-item">⚠ Fora de programação sem lista (N1 a N5 = dias da entrega)</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.foraProg}"></span>Fora de programação</span>
             <span class="legenda-item"><span class="marca-atraso">MGM</span>Atraso de MGM</span>
+            <span class="legenda-item"><span class="marca-sem-sep">SEM SEPARADOR</span>Fora de programação sem separador</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.arquivado}"></span>Arquivado</span>
         `;
     },
@@ -487,9 +499,9 @@ window.SitaIndex = {
         const nivel = SitaHelpers.nivelForaProg(doc), semLista = nivel && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
         const rapido = SitaHelpers.podeDespachar() && doc.etapa_atual === 2 && doc.status !== 'ARQUIVADO' && doc.total_itens > 0;
         return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
-            title="${v.nome}${doc.is_urgente ? ' · atraso de MGM' : ''}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
+            title="${v.nome}${SitaHelpers.atrasoMgm(doc) ? ' · atraso de MGM' : ''}${SitaHelpers.semSeparador(doc) ? ' · sem separador' : ''}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
             onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
-            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>${doc.is_urgente ? '<span class="marca-atraso">MGM</span>' : ''}
+            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>${SitaHelpers.marcas(doc)}
         </div>`;
     },
 
@@ -565,15 +577,10 @@ window.SitaIndex = {
 
     aoMudarData() {
         const data = document.getElementById('novaObraData').value;
-        const foraFluxo = SitaHelpers.foraDeFluxo(data), dias = data ? SitaHelpers._dias(SitaHelpers._hoje(), data) : 99;
+        const dias = data ? SitaHelpers._dias(SitaHelpers._hoje(), data) : 99;
         const aviso = document.getElementById('novaObraAviso');
-        if (foraFluxo || dias <= 5) {
-            aviso.style.display = 'block';
-            aviso.textContent = (foraFluxo ? '⚠ Menos de 10 dias de antecedência — a obra será marcada com ATRASO DE MGM. ' : '')
-                + (dias <= 5 ? '🚨 Se a lista de separação só chegar com até 5 dias da data, a obra vira FORA DE PROGRAMAÇÃO (nível 1 a 5 pelos dias da entrega).' : '');
-        } else {
-            aviso.style.display = 'none';
-        }
+        aviso.style.display = dias <= 5 ? 'block' : 'none';
+        aviso.textContent = dias <= 5 ? '🚨 Com 5 dias ou menos, a obra entra como FORA DE PROGRAMAÇÃO (nível 1 a 5).' : '';
     },
 
     async salvarNovaObra() {
@@ -638,7 +645,6 @@ window.SitaIndex = {
             res.innerHTML = `
                 <div class="lote-resumo">
                     <div><strong>✅ Criados:</strong> ${resp.criados}</div>
-                    ${resp.forcados_urgente > 0 ? `<div><strong>⚠ Marcadas com atraso de MGM:</strong> ${resp.forcados_urgente}</div>` : ''}
                     ${resp.erros && resp.erros.length > 0 ? `<div class="lote-erros"><strong>⚠️ Erros:</strong><ul>${resp.erros.map(e => `<li>${e.linha.obra || '?'}: ${e.motivo}</li>`).join('')}</ul></div>` : ''}
                 </div>
             `;
@@ -744,7 +750,7 @@ window.SitaEsteira = {
         ` : '';
         return `
             <div class="esteira-card ${arquivado ? 'esteira-card-arq' : ''}" style="border-left-color:${cor}" onclick="abrirDocumentoSita(${doc.numero})">
-                <div class="esteira-card-num">${doc.obra}</div>
+                <div class="esteira-card-num">${doc.obra}${SitaHelpers.marcas(doc)}</div>
                 <div class="esteira-card-sub">#${String(doc.numero).padStart(4,'0')} · ${doc.data_programacao}</div>
                 ${SitaHelpers.aguardando(doc) ? '<div class="aviso-validar">🔔 Aguardando validação</div>' : ''}
                 ${subsHTML}
@@ -796,7 +802,7 @@ window.SitaDespacho = {
                 <div class="despacho-card ${d.total_itens ? '' : 'sem-lista'}" draggable="${d.total_itens ? 'true' : 'false'}" data-numero="${d.numero}">
                     <div>
                         <div class="num">#${String(d.numero).padStart(4,'0')}</div>
-                        <div class="obra">Obra ${SitaHelpers.esc(d.obra)}</div>
+                        <div class="obra">Obra ${SitaHelpers.esc(d.obra)}${SitaHelpers.marcas(d)}</div>
                     </div>
                     <span class="obra">${d.total_itens ? `${d.total_itens} itens` : '⚠ sem lista'}</span>
                     <button type="button" class="btn-limpar-filtros" onclick="abrirDocumentoSita(${d.numero})">Abrir</button>
@@ -3940,7 +3946,7 @@ window.SitaDossie = {
         const esc = SitaHelpers.esc, v = x => this.valor(x), item = i => `<b>${esc(i.codigo)}</b> ${esc(i.descricao || '')}`;
         const E = n => `${n} — ${this.nomeEtapa(n)}`;
         switch (e.tipo) {
-            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (atraso de MGM)' : ''}.` };
+            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}.` };
             case 'ATUALIZACAO': return { texto: 'Foram alterados:', itens: this.mud(d.mudancas) };
             case 'AVANCO_ETAPA': return { texto: `Etapa <b>${E(d.de)}</b> → <b>${E(d.para)}</b>.` };
             case 'RETROCESSO_ETAPA': return { texto: `Voltou de <b>${E(d.de)}</b> para <b>${E(d.para)}</b>. Motivo: ${v(d.motivo)}` };
