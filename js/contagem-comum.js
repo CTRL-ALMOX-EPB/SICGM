@@ -2982,3 +2982,38 @@ if (descricaoPopup && popupOverlay) {
         fecharDescricaoPopup();
     }, { passive: true });
 }
+
+// ============================================
+// SITA: trafo ou bobina separado para uma obra ganha a etiqueta na contagem
+// ============================================
+(function () {
+    let reservas = null;
+    const norm = s => String(s || '').trim().toUpperCase();
+    function marcar() {
+        if (!reservas) return;
+        document.querySelectorAll('.trafo-item, .bobina-externa-item, .bobina-interna-item').forEach(item => {
+            const tomb = norm(item.querySelector('input[id*="-tombamento-"]')?.value);
+            const tipo = item.classList.contains('trafo-item') ? 'TRANSFORMADOR' : 'BOBINA';
+            const r = tomb && reservas.find(x => x.tipo === tipo && norm(x.tombamento) === tomb && norm(x.codigo) === norm(item.dataset.codigo));
+            const atual = item.querySelector('.tag-separado');
+            if (!r) return atual?.remove();
+            if (atual) return;
+            const tag = document.createElement('div');
+            tag.className = 'tag-separado';
+            tag.textContent = `📌 Separado para obra: ${r.obra}`;
+            tag.style.cssText = 'background:#FEF3C7;color:#92400E;border:1px solid #F59E0B;border-radius:8px;padding:4px 10px;margin:6px 0;font-weight:600';
+            item.prepend(tag);
+        });
+    }
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const base = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8787' : 'https://sicgm-sita.alefe-gomes-72f.workers.dev';
+            const r = await fetch(base + '/api/patrimonio/reservas');
+            reservas = (await r.json()).data || [];
+        } catch (e) { console.warn('Reservas do SITA indisponíveis:', e.message); return; }
+        // as listas são redesenhadas a cada troca de aba ou depósito
+        let espera;
+        new MutationObserver(() => { clearTimeout(espera); espera = setTimeout(marcar, 150); }).observe(document.body, { childList: true, subtree: true });
+        marcar();
+    });
+})();

@@ -421,6 +421,7 @@ window.SitaIndex = {
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.separado}"></span>Separado</span>
             <span class="legenda-item">⚠ Fora de programação sem lista (N1 a N5 = dias da entrega)</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.foraProg}"></span>Fora de programação</span>
+            <span class="legenda-item"><span class="marca-atraso">MGM</span>Atraso de MGM</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.arquivado}"></span>Arquivado</span>
         `;
     },
@@ -486,9 +487,9 @@ window.SitaIndex = {
         const nivel = SitaHelpers.nivelForaProg(doc), semLista = nivel && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
         const rapido = SitaHelpers.podeDespachar() && doc.etapa_atual === 2 && doc.status !== 'ARQUIVADO' && doc.total_itens > 0;
         return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
-            title="${v.nome}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
+            title="${v.nome}${doc.is_urgente ? ' · atraso de MGM' : ''}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
             onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
-            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>
+            <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>${doc.is_urgente ? '<span class="marca-atraso">MGM</span>' : ''}
         </div>`;
     },
 
@@ -568,7 +569,7 @@ window.SitaIndex = {
         const aviso = document.getElementById('novaObraAviso');
         if (foraFluxo || dias <= 5) {
             aviso.style.display = 'block';
-            aviso.textContent = (foraFluxo ? '⚠ Menos de 10 dias de antecedência — a obra será marcada como FORA DE FLUXO (aparece nos relatórios). ' : '')
+            aviso.textContent = (foraFluxo ? '⚠ Menos de 10 dias de antecedência — a obra será marcada com ATRASO DE MGM. ' : '')
                 + (dias <= 5 ? '🚨 Se a lista de separação só chegar com até 5 dias da data, a obra vira FORA DE PROGRAMAÇÃO (nível 1 a 5 pelos dias da entrega).' : '');
         } else {
             aviso.style.display = 'none';
@@ -637,7 +638,7 @@ window.SitaIndex = {
             res.innerHTML = `
                 <div class="lote-resumo">
                     <div><strong>✅ Criados:</strong> ${resp.criados}</div>
-                    ${resp.forcados_urgente > 0 ? `<div><strong>⚠ Marcadas como fora de fluxo:</strong> ${resp.forcados_urgente}</div>` : ''}
+                    ${resp.forcados_urgente > 0 ? `<div><strong>⚠ Marcadas com atraso de MGM:</strong> ${resp.forcados_urgente}</div>` : ''}
                     ${resp.erros && resp.erros.length > 0 ? `<div class="lote-erros"><strong>⚠️ Erros:</strong><ul>${resp.erros.map(e => `<li>${e.linha.obra || '?'}: ${e.motivo}</li>`).join('')}</ul></div>` : ''}
                 </div>
             `;
@@ -832,6 +833,7 @@ window.SitaDespacho = {
 // Solicitação adicional: usada na separação (Técnica) e na conferência (Conferente).
 window.SitaSolicitacao = {
     pode(perfil) { return [perfil, 'GESTAO'].includes(SitaAuth.perfil()); },
+    podeSolicitar() { return ['TECNICA', 'BACKOFFICE', 'GESTAO'].includes(SitaAuth.perfil()); },
 
     // Pendentes pedem decisão; recusadas ficam visíveis com o motivo (as aprovadas já estão na lista).
     html(doc) {
@@ -1082,6 +1084,19 @@ window.SitaSeparacao = {
                 aValidar.length && `🔔 Aguardando sua validação: ${aValidar.map(d => `obra ${d.obra}${semFoto(d) ? ` (📷 ${semFoto(d)} sem foto)` : ''}`).join(', ')}`,
                 comPedido.length && `➕ Solicitação adicional para aprovar: ${comPedido.map(d => `obra ${d.obra}`).join(', ')}`
             ].filter(Boolean).join(' · ');
+            // fotos que ficaram pendentes: cada um vê as suas; o backoffice vê todas
+            SitaAPI._fetch('/api/relatorios/fotos-pendentes').then(r => {
+                const minhas = r.data.filter(p => SitaHelpers.podeDespachar() || String(p.separador).toUpperCase() === String(SitaAuth.matricula()).toUpperCase());
+                if (!minhas.length) return;
+                hint.style.display = 'block';
+                minhas.forEach(p => {
+                    const b = document.createElement('button');
+                    b.type = 'button'; b.className = 'sp-btn';
+                    b.textContent = `📷 Obra ${p.obra}: ${p.faltam} foto(s) pendente(s) há ${p.horas}h`;
+                    b.onclick = () => abrirDocumentoSita(p.numero);
+                    hint.append(' ', b);
+                });
+            }).catch(() => {});
             // pedido feito na conferência não tem cartão aqui: abre o documento
             (json.pedidos_conferencia || []).forEach(p => {
                 const b = document.createElement('button');
@@ -1179,7 +1194,7 @@ window.SitaSeparacao = {
                 <button type="button" class="btn-limpar-filtros" data-acao="imprimir">🖨️ Imprimir</button>
                 <button type="button" class="btn-limpar-filtros" data-acao="detalhes">📄 Detalhes</button>
                 ${this.editavel ? '<button type="button" class="btn-limpar-filtros" data-acao="tudo">✓ Separei tudo</button>' : ''}
-                ${SitaSolicitacao.pode('TECNICA') ? '<button type="button" class="btn-limpar-filtros" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
+                ${SitaSolicitacao.podeSolicitar() ? '<button type="button" class="btn-limpar-filtros" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
             </div>
             ${aviso ? `<div class="sp-aviso ${aviso[0]}">${aviso[1]}</div>` : ''}
             <input type="search" class="sp-busca" data-busca placeholder="🔍 Buscar material (código ou descrição)" autocomplete="off">
@@ -1381,7 +1396,7 @@ window.SitaSeparacao = {
     async salvar() {
         if (this.salvando) return false;
         this.salvando = true;
-        const d = this.rascunho, numero = this.docAtual.numero, erros = [];
+        const d = this.rascunho, numero = this.docAtual.numero, erros = [], avisos = [];
         const tentar = async (itemId, acao) => {
             try { await acao(); }
             catch (e) { erros.push({ item_id: itemId, codigo: this.docAtual.itens.find(i => i.id === itemId)?.codigo, msg: e.message }); }
@@ -1397,8 +1412,10 @@ window.SitaSeparacao = {
         });
         for (const s of d.slots.filter(s => s.sujo && !s.removido)) await tentar(s.item_id, async () => {
             const corpo = { item_id: s.item_id, tombamento: s.tombamento, numero_serie: s.numero_serie, quantidade: s.quantidade };
-            if (s.id) await SitaAPI.atualizarTombamento(numero, s.id, corpo);
-            else if (s.tombamento || s.numero_serie || s.quantidade || s.foto) s.id = (await SitaAPI.criarTombamento(numero, corpo)).id;
+            let r;
+            if (s.id) r = await SitaAPI.atualizarTombamento(numero, s.id, corpo);
+            else if (s.tombamento || s.numero_serie || s.quantidade || s.foto) s.id = (r = await SitaAPI.criarTombamento(numero, corpo)).id;
+            if (r?.aviso) avisos.push(r.aviso);
             if (s.foto) { await SitaAPI.enviarFoto(numero, s.id, s.foto); s.foto = null; s.temFoto = true; }
             s.sujo = false;
         });
@@ -1406,6 +1423,7 @@ window.SitaSeparacao = {
         if (erros.length) { this.atualizarResumo(); this.popup('Parte não foi salva', erros); return false; }
         await this.abrirDrawer(numero);
         SitaHelpers.toast('Salvo!', 'sucesso');
+        if (avisos.length) alert(avisos.join('\n'));
         return true;
     },
 
@@ -1456,9 +1474,11 @@ window.SitaSeparacao = {
 
     async validar() {
         try {
-            if (!(await this.conferir(true))) return;
+            if (!(await this.conferir(false))) return; // tombamento e cadastro são obrigatórios; a foto pode ficar pendente
+            const semFoto = (this.docAtual.tombamentos || []).filter(t => !t.foto_key).length;
+            if (semFoto && !confirm(`${semFoto} tombamento(s) sem foto. Validar mesmo assim?\nFica como pendência: aviso de hora em hora e, depois de 24h, também para a gestão.`)) return;
             if (!confirm('Confirma que a separação confere com a lista impressa?')) return;
-            const numero = this.docAtual.numero;
+            const numero = this.docAtual.numero, extra = semFoto ? { sem_foto: true } : {};
             if (this.docAtual.tag === 'EM_SEPARACAO') {
                 // ninguém devolveu a lista assinada (ex.: separação feita no papel): assina agora e valida em seguida
                 return SitaAssinatura.abrir({
@@ -1468,19 +1488,19 @@ window.SitaSeparacao = {
                     alternativa: {
                         rotulo: '🔗 Separador ausente: validar e gerar link',
                         fazer: async () => {
-                            const r = await SitaAPI.validarSeparacao(numero, { assinatura_pendente: true });
+                            const r = await SitaAPI.validarSeparacao(numero, { assinatura_pendente: true, ...extra });
                             await this.abrirDrawer(numero);
                             SitaAssinatura.mostrarLink(r.token, 'o separador', this.docAtual.separador_nome);
                         }
                     },
                     salvar: async (nome, assinatura) => {
                         await SitaAPI.concluirSubetapa(numero, 'ET3_DEVOLVER_LISTA_SISTEMA', undefined, { nome, assinatura });
-                        await SitaAPI.validarSeparacao(numero);
+                        await SitaAPI.validarSeparacao(numero, extra);
                         await this.abrirDrawer(numero);
                     }
                 });
             }
-            await SitaAPI.validarSeparacao(numero);
+            await SitaAPI.validarSeparacao(numero, extra);
             await this.abrirDrawer(numero);
         } catch (e) { alert(e.message); }
     },
@@ -2706,7 +2726,7 @@ window.Etapa3 = {
 
             ${SitaSolicitacao.html(docAtual)}
             <div class="sp-ferramentas">
-                ${SitaSolicitacao.pode('TECNICA') ? '<button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
+                ${SitaSolicitacao.podeSolicitar() ? '<button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
                 <button type="button" class="sp-btn" data-acao="comparar">📊 Comparar com Orçamento</button>
             </div>
 
@@ -2838,6 +2858,7 @@ window.Etapa4 = {
             <h3 class="etapa-titulo">${naEtapa ? 'Etapa 4 — Conferência' : 'Conferência'}</h3>
             ${naEtapa ? `${SitaSolicitacao.html(docAtual)}
             <div class="sp-ferramentas">
+                ${['BACKOFFICE', 'GESTAO'].includes(SitaAuth.perfil()) ? '<button type="button" class="sp-btn" data-acao="solicitar">➕ Solicitação adicional</button>' : ''}
                 <button type="button" class="sp-btn" data-acao="comparar">📊 Comparar com Orçamento</button>
                 <button type="button" class="sp-btn" data-conf="imprimir">🖨️ Imprimir ficha</button>
                 ${(almox || pitstop) && SitaAuth.perfil() === 'GESTAO' ? '<button type="button" class="sp-btn perigo" data-conf="reabrir">🔄 Reabrir conferência</button>' : ''}
@@ -3905,7 +3926,8 @@ window.SitaDossie = {
         DEVOLUCAO_FISICA_CONCLUIDA: ['✍️', 'Contagem física concluída e assinada'], APLICADO_CONCLUIDO: ['✍️', 'Aplicado em campo concluído e assinado'],
         DOCUMENTO_SISTEMICO: ['🧾', 'Documento no sistema (DMA)'], DMA: ['🧾', 'Documento no sistema (DMA)'], DOCUMENTO_CONCLUIDO: ['📁', 'Obra concluída e arquivada'],
         TRATATIVA_CRIADA: ['📌', 'Tratativa criada'], TRATATIVA_ATUALIZADA: ['📌', 'Tratativa atualizada'], TRATATIVA_RESOLVIDA: ['✅', 'Tratativa resolvida'],
-        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado'], REPROGRAMACAO: ['📅', 'Obra reprogramada'], SEPARACAO_RETIRADA: ['↩️', 'Separação retirada'], ASSINATURA_POSTERIOR: ['✍️', 'Assinatura por link']
+        CANCELAMENTO_SOLICITADO: ['🚫', 'Cancelamento solicitado'], CANCELAMENTO_APROVADO: ['🚫', 'Obra cancelada'], CANCELAMENTO_RECUSADO: ['↩️', 'Cancelamento recusado'], REPROGRAMACAO: ['📅', 'Obra reprogramada'], SEPARACAO_RETIRADA: ['↩️', 'Separação retirada'], ASSINATURA_POSTERIOR: ['✍️', 'Assinatura por link'],
+        PATRIMONIO_PARA_GESTAO: ['🏷️', 'Patrimônio enviado para a gestão avaliar'], PATRIMONIO_ERRO: ['⚠️', 'Falha ao atualizar contagem/medidor/busca-trafo']
     },
 
     nomeEtapa(n) { return SITA_CONFIG.ETAPAS[n]?.nome || 'Geral'; },
@@ -3918,7 +3940,7 @@ window.SitaDossie = {
         const esc = SitaHelpers.esc, v = x => this.valor(x), item = i => `<b>${esc(i.codigo)}</b> ${esc(i.descricao || '')}`;
         const E = n => `${n} — ${this.nomeEtapa(n)}`;
         switch (e.tipo) {
-            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (fora de fluxo)' : ''}.` };
+            case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}${d.is_urgente ? ' (atraso de MGM)' : ''}.` };
             case 'ATUALIZACAO': return { texto: 'Foram alterados:', itens: this.mud(d.mudancas) };
             case 'AVANCO_ETAPA': return { texto: `Etapa <b>${E(d.de)}</b> → <b>${E(d.para)}</b>.` };
             case 'RETROCESSO_ETAPA': return { texto: `Voltou de <b>${E(d.de)}</b> para <b>${E(d.para)}</b>. Motivo: ${v(d.motivo)}` };
@@ -4079,7 +4101,7 @@ window.SitaTombamentos = {
         const esc = SitaHelpers.esc;
         return `<div class="tomb-bloco">${(doc.tombamentos || []).filter(t => t.item_id === item.id).map(t => `<span class="tomb">
             🏷️ <strong>${esc(t.tombamento || '(sem número)')}</strong>${t.numero_serie ? ` · série ${esc(t.numero_serie)}` : ''}${t.tipo === 'BOBINA' ? ` · ${t.quantidade} ${esc(item.unidade)}` : ''}
-            ${t.foto_key ? `<button type="button" data-ver="${t.id}">🖼️ Ver foto</button>` : '<span class="aviso-validar">📷 sem foto</span>'}
+            ${t.foto_key ? `<button type="button" data-ver="${t.id}">🖼️ Ver foto</button>` : doc.foto_pendente_desde ? `<label class="sp-btn">📷 Anexar foto pendente<input type="file" accept="image/*" data-pendente="${doc.numero}|${t.id}" hidden></label>` : '<span class="aviso-validar">📷 sem foto</span>'}
         </span>`).join('')}</div>`;
     },
 
@@ -4280,4 +4302,15 @@ document.addEventListener('keydown', e => {
         const doCartao = campos.filter(i => i.closest('.sp-item') === cartao), pos = doCartao.indexOf(alvo);
         ir(doCartao[pos + (e.key === 'ArrowLeft' ? -1 : 1)]);
     }
+});
+
+// Foto que ficou pendente na separação: envia assim que o arquivo é escolhido (vale em qualquer tela que mostre o tombamento).
+document.addEventListener('change', async e => {
+    const el = e.target.closest?.('input[data-pendente]');
+    if (!el || !el.files[0]) return;
+    const [numero, id] = el.dataset.pendente.split('|'), rotulo = el.parentElement;
+    try {
+        await SitaAPI.enviarFoto(numero, id, await SitaTombamentos.comprimir(el.files[0]));
+        rotulo.replaceWith('✅ foto enviada');
+    } catch (err) { alert(err.message); }
 });

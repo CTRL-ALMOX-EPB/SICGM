@@ -3319,3 +3319,7 @@ tr.item-excede td { background: #fffbe6; }
 .rel-painel tr[hidden] { display: none !important; }
 .sp-item[hidden] { display: none; }
 .sp-busca { box-sizing: border-box; width: 100%; min-height: 40px; padding: 6px 12px; font-size: 16px; border: 1px solid #b9c4d1; border-radius: 8px; margin: 6px 0; }
+
+/* Atraso de MGM: marcador pequeno sobre a cor da etapa */
+.marca-atraso { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; background: #dc3545; color: #fff; font-size: .68em; font-weight: 700; white-space: nowrap; }
+.legenda-item .marca-atraso { margin: 0 4px 0 0; }

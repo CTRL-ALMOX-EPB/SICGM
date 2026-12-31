@@ -19,7 +19,9 @@ window.SitaRelatorios = (() => {
         previsao:   { icone: '📦', nome: 'Previsão de materiais',  abrir: () => SitaRelPrevisao.montar() },
         fotos:      { icone: '📷', nome: 'Fotos da conferência',   abrir: () => fotos() },
         devolucoes: { icone: '↩️', nome: 'Pendências de devolução', abrir: () => devolucoes() },
-        tratativas: { icone: '⚠️', nome: 'Tratativas (não devolvidos)', abrir: () => tratativas() }
+        tratativas: { icone: '⚠️', nome: 'Tratativas (não devolvidos)', abrir: () => tratativas() },
+        semfoto:    { icone: '🕒', nome: 'Fotos pendentes',        abrir: () => semFoto() },
+        bobinas:    { icone: '🧵', nome: 'Dossiê de bobinas',      abrir: () => bobinas() }
     };
     let atual = null;
     const abertas = new Set();
@@ -71,7 +73,7 @@ window.SitaRelatorios = (() => {
             ['programacao', 'Obra Programada', E[1].cor, '📅'], ['lista', 'Lista de Separação', E[2].cor, '📝'], ['em_separacao', 'Em Separação', E[3].cor, '⛏️'],
             ['separado', 'Obra Separada', SITA_CONFIG.CORES.separado, '✅'], ['conferencia', 'Em Conferência', E[4].cor, '🔎'], ['expedido', 'Expedida', E[5].cor, '🚚'],
             ['devolucao_dma', 'Devolução (DMA)', E[6].cor, '↩️'], ['devolucao_aplicado', 'Devolução (aplicado)', '#b8587a', '🧾'],
-            ['fora_programacao', 'Fora da Programação', SITA_CONFIG.CORES.foraProg, '🚨'], ['fora_fluxo', 'Fora de Fluxo (< 10 dias)', '#7b5ea7', '⚡'],
+            ['fora_programacao', 'Fora da Programação', SITA_CONFIG.CORES.foraProg, '🚨'], ['fora_fluxo', 'Atraso de MGM', '#7b5ea7', '⚡'],
             ['concluidas', 'Concluídas', '#4a5568', '🏁'], ['canceladas', 'Obra Cancelada', SITA_CONFIG.CORES.arquivado, '🚫']
         ];
         const dm = iso => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '—';
@@ -96,7 +98,7 @@ window.SitaRelatorios = (() => {
                 <label>Obra <input type="search" id="relEtObra" placeholder="nº da obra" value="${esc(fEt.obra)}"></label>
                 <button class="btn-filtrar" id="relEtLimpar" type="button">Limpar</button><button class="btn-filtrar rel-xls" id="relEtXls" type="button">📥 Exportar Excel</button></div>
             <div class="rel-cartoes" id="relEtCartoes"></div>
-            <p class="rel-nota">Fora da programação e fora de fluxo também aparecem na etapa em que a obra está (não somam no total). A data é a da programação; os filtros de data e obra usam essa data.</p>
+            <p class="rel-nota">Fora da programação e atraso de MGM também aparecem na etapa em que a obra está (não somam no total). A data é a da programação; os filtros de data e obra usam essa data.</p>
             <div class="rel-total"><span>Total de obras</span><b id="relEtTotal"></b></div>`;
         const ler = () => { fEt = { de: $('relEtDe').value, ate: $('relEtAte').value, etapa: $('relEtEtapa').value, obra: $('relEtObra').value }; desenhar(); };
         ['relEtDe', 'relEtAte', 'relEtEtapa', 'relEtObra'].forEach(id => $(id).addEventListener('input', ler));
@@ -262,6 +264,28 @@ window.SitaRelatorios = (() => {
             <p class="rel-nota">Valor = quantidade não devolvida × último custo da posição de estoque. A data é a de quando a obra fechou a devolução e o item ficou sem devolver.</p></div>`;
         $('trStatus').value = trat.status;
         $('trStatus').onchange = e => { trat.status = e.target.value; tratativas(); };
+    }
+
+    // ---------- 7. separações validadas sem foto ----------
+    async function semFoto() {
+        const c = $('rel-semfoto'); c.innerHTML = '<div class="empty-state">⏳ Carregando...</div>';
+        const r = (await get('/api/relatorios/fotos-pendentes')).data;
+        c.innerHTML = `<div class="rel-card">${r.length ? `<div class="rel-tabela-wrap"><table class="rel-tabela"><thead><tr><th>Obra</th><th>Separador</th><th>Pendente desde</th><th>Horas</th><th>Falta foto de</th></tr></thead><tbody>${r.map(p => `<tr>
+            <td data-l="Obra">${link(p.numero, p.obra)}</td><td data-l="Separador">${esc(p.separador_nome || '—')}</td><td data-l="Desde">${H().dataHora(p.desde)}</td>
+            <td data-l="Horas" class="rel-n"><b class="${p.horas >= 24 ? 'rel-alerta' : ''}">${p.horas}</b></td><td data-l="Falta">${esc(p.patrimonio)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="rel-vazio">Nenhuma foto pendente. 🎉</p>'}
+            <p class="rel-nota">Abra a obra para anexar a foto.</p></div>`;
+    }
+
+    // ---------- 8. dossiê de bobinas: metragem cadastrada, saídas, devoluções e consumo ----------
+    async function bobinas() {
+        const c = $('rel-bobinas'); c.innerHTML = '<div class="empty-state">⏳ Carregando...</div>';
+        const r = (await get('/api/relatorios/bobinas')).data;
+        const saida = s => `${s.obra ? 'obra ' + esc(s.obra) : 'baixa'} em ${dataBR(s.data)}: saiu ${fmt(s.saiu)}${s.devolvido === null ? ' (não voltou)' : `, voltou ${fmt(s.devolvido)}, <b>usou ${fmt(s.consumo)}</b>`}`;
+        c.innerHTML = `<div class="rel-card">${r.length ? `<div class="rel-tabela-wrap"><table class="rel-tabela"><thead><tr><th>Tombamento</th><th>Código</th><th>Descrição</th><th>Metragem atual</th><th>Situação</th><th>Consumo total</th><th>Saídas</th></tr></thead><tbody>${r.map(b => `<tr>
+            <td data-l="Tombamento"><b>${esc(b.tombamento)}</b></td><td data-l="Código">${esc(b.codigo)}</td><td data-l="Descrição"><span class="celula-descricao">${esc(b.descricao || '')}</span></td>
+            <td data-l="Metragem atual" class="rel-n">${fmt(b.metragem_atual)}</td><td data-l="Situação">${b.no_estoque ? 'No estoque' : 'Fora'}</td><td data-l="Consumo" class="rel-n">${fmt(b.consumo_total)}</td>
+            <td data-l="Saídas">${b.saidas.map(saida).join('<br>') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="rel-vazio">Nenhuma bobina registrada na contagem.</p>'}
+            <p class="rel-nota">Consumo = metragem que saiu − metragem registrada quando a bobina voltou.</p></div>`;
     }
 
     function init() {
