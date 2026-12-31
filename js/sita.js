@@ -153,6 +153,7 @@ window.SitaAPI = {
 
     listarSeparacao: () => SitaAPI._fetch('/api/separacao'),
     retirarSeparacao: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/retirar-separacao`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+    semMaterial: (numero, sem_material) => SitaAPI._fetch(`/api/documentos/${numero}/sem-material`, { method: 'POST', body: JSON.stringify({ sem_material }) }),
     reprogramar: (numero, data_programacao, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/reprogramar`, { method: 'POST', body: JSON.stringify({ data_programacao, motivo }) }),
     pedirCancelamento: (numero, motivo) => SitaAPI._fetch(`/api/documentos/${numero}/cancelamento`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     decidirCancelamento: (id, decisao, motivo) => SitaAPI._fetch(`/api/cancelamentos/${id}/${decisao}`, { method: 'POST', body: JSON.stringify({ motivo }) }),
@@ -235,18 +236,19 @@ window.SitaHelpers = {
     // fora de programação: programada (criada ou reprogramada) com 5 dias ou menos; nível 1 a 5 = esses dias. Mesma regra do Worker.
     nivelForaProg(doc) {
         const desde = doc.programada_em || (doc.criado_em && new Date(doc.criado_em).toLocaleDateString('en-CA', { timeZone: 'America/Fortaleza' }));
-        if (!desde || !doc.data_programacao || doc.tag === 'CANCELADA') return 0;
+        if (!desde || !doc.data_programacao || doc.tag === 'CANCELADA' || doc.sem_material) return 0;
         const d = this._dias(desde, doc.data_programacao);
         return d > 5 ? 0 : Math.max(d, 1);
     },
     // atraso de MGM: faltam 10 dias ou menos e não há lista de separação; não muda a cor
     atrasoMgm(doc) {
-        return !!doc.data_programacao && doc.status !== 'ARQUIVADO' && doc.tag !== 'CANCELADA' && doc.total_itens === 0
+        return !!doc.data_programacao && doc.status !== 'ARQUIVADO' && doc.tag !== 'CANCELADA' && !doc.sem_material && doc.total_itens === 0
             && this._dias(this._hoje(), doc.data_programacao) <= 10;
     },
     semSeparador(doc) { return !!this.nivelForaProg(doc) && doc.status !== 'ARQUIVADO' && doc.etapa_atual <= 3 && !doc.separador; },
     marcas(doc) {
-        return (this.atrasoMgm(doc) ? '<span class="marca-atraso">MGM</span>' : '')
+        return (doc.sem_material ? '<span class="marca-sem-mat">SEM MATERIAL</span>' : '')
+            + (this.atrasoMgm(doc) ? '<span class="marca-atraso">MGM</span>' : '')
             + (this.semSeparador(doc) ? '<span class="marca-sem-sep">SEM SEPARADOR</span>' : '');
     },
 
@@ -273,7 +275,7 @@ window.SitaHelpers = {
         const nome = doc.etapa_atual === 3 && doc.tag === 'SEPARADO' ? 'Separado'
             : doc.etapa_atual === 6 && doc.tag === 'PENDENTE_APLICADO' ? 'Pendente aplicado' : e.nome;
         let cor = nome === 'Separado' ? SITA_CONFIG.CORES.separado : e.cor;
-        if (doc.status === 'ARQUIVADO') cor = SITA_CONFIG.CORES.arquivado; // cancelada também é arquivada: cinza
+        if (doc.status === 'ARQUIVADO' || doc.sem_material) cor = SITA_CONFIG.CORES.arquivado; // cancelada e sem material: cinza
         else if (SitaHelpers.nivelForaProg(doc)) cor = SITA_CONFIG.CORES.foraProg;
         return { nome, cor };
     },
@@ -432,6 +434,7 @@ window.SitaIndex = {
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.separado}"></span>Separado</span>
             <span class="legenda-item">⚠ Fora de programação sem lista (N1 a N5 = dias da entrega)</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.foraProg}"></span>Fora de programação</span>
+            <span class="legenda-item"><span class="marca-sem-mat">SEM MATERIAL</span>Obra sem material</span>
             <span class="legenda-item"><span class="marca-atraso">MGM</span>Atraso de MGM</span>
             <span class="legenda-item"><span class="marca-sem-sep">SEM SEPARADOR</span>Fora de programação sem separador</span>
             <span class="legenda-item"><span class="legenda-cor" style="background:${SITA_CONFIG.CORES.arquivado}"></span>Arquivado</span>
@@ -499,7 +502,7 @@ window.SitaIndex = {
         const nivel = SitaHelpers.nivelForaProg(doc), semLista = nivel && doc.status !== 'ARQUIVADO' && doc.total_itens === 0;
         const rapido = SitaHelpers.podeDespachar() && doc.etapa_atual === 2 && doc.status !== 'ARQUIVADO' && doc.total_itens > 0;
         return `<div class="pill ${semLista ? 'pill-sem-lista' : ''}" style="background:${v.cor}"
-            title="${v.nome}${SitaHelpers.atrasoMgm(doc) ? ' · atraso de MGM' : ''}${SitaHelpers.semSeparador(doc) ? ' · sem separador' : ''}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
+            title="${v.nome}${SitaHelpers.atrasoMgm(doc) ? ' · atraso de MGM' : ''}${SitaHelpers.semSeparador(doc) ? ' · sem separador' : ''}${doc.sem_material ? ' · obra sem material' : ''}${nivel ? ` · fora de programação nível ${nivel}` : ''}${semLista ? ' · sem lista de separação' : ''}"
             onclick="event.stopPropagation(); ${rapido ? `SitaRapido.abrir(event, ${doc.numero})` : `abrirDocumentoSita(${doc.numero})`}">
             <span>${semLista ? '⚠ ' : ''}${SitaHelpers.aguardando(doc) ? '🔔 ' : ''}${SitaHelpers.esc(doc.obra)}</span>${SitaHelpers.marcas(doc)}
         </div>`;
@@ -1706,7 +1709,7 @@ window.SitaDocumento = {
 
         document.getElementById('docHeader').innerHTML = `
             <div class="doc-header-obra">
-                <span class="doc-obra-num">${this.docAtual.obra} ${SitaHelpers.nivelForaProg(this.docAtual) ? `🚨 N${SitaHelpers.nivelForaProg(this.docAtual)}` : ''} ${cancelada ? '🚫' : arquivado ? '✅' : ''}</span>
+                <span class="doc-obra-num">${this.docAtual.obra} ${SitaHelpers.nivelForaProg(this.docAtual) ? `🚨 N${SitaHelpers.nivelForaProg(this.docAtual)}` : ''} ${cancelada ? '🚫' : arquivado ? '✅' : ''}${this.docAtual.sem_material ? '<span class="marca-sem-mat">SEM MATERIAL</span>' : ''}</span>
                 <span class="doc-etapa-tag" style="background:${etapa.cor}">
                     ${cancelada ? 'Cancelada' : arquivado ? 'Arquivado' : etapa.nome}
                 </span>
@@ -3824,8 +3827,17 @@ window.SitaCancelamento = {
         const botao = !pedido && this.PODEM_PEDIR.includes(perfil) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="pedir">🚫 Cancelar obra</button>' : '';
         const reprog = ['GESTAO', 'BACKOFFICE', 'TECNICA'].includes(perfil) && doc.etapa_atual < 5 ? '<button type="button" class="btn-limpar-filtros" data-canc="reprogramar">📅 Reprogramar obra</button>' : '';
         const retirar = SitaHelpers.podeDespachar() && (doc.etapa_atual === 3 || doc.etapa_atual === 4) ? '<button type="button" class="btn-limpar-filtros perigo" data-canc="retirarSeparacao">↩️ Retirar separação</button>' : '';
-        container.insertAdjacentHTML('beforeend', caixa + reprog + retirar + botao);
+        const semMat = !['GESTAO', 'BACKOFFICE', 'TECNICA'].includes(perfil) ? ''
+            : doc.sem_material ? '<button type="button" class="btn-limpar-filtros" data-canc="semMaterial">📦 Obra terá material</button>'
+            : doc.etapa_atual <= 2 && !(doc.itens || []).length ? '<button type="button" class="btn-limpar-filtros" data-canc="semMaterial">🚫 Obra sem material</button>' : '';
+        container.insertAdjacentHTML('beforeend', caixa + reprog + semMat + retirar + botao);
         container.querySelectorAll('[data-canc]').forEach(b => { b.onclick = () => this[b.dataset.canc](b.dataset.id, doc); });
+    },
+
+    async semMaterial(_, doc) {
+        if (!confirm(doc.sem_material ? 'Retirar o indicador "sem material" desta obra?' : 'Marcar esta obra como sem material?')) return;
+        try { await SitaAPI.semMaterial(doc.numero, !doc.sem_material); await SitaDocumento.render(); }
+        catch (e) { alert(e.message); }
     },
 
     retirarSeparacao(_, doc) {
@@ -3946,6 +3958,8 @@ window.SitaDossie = {
         const esc = SitaHelpers.esc, v = x => this.valor(x), item = i => `<b>${esc(i.codigo)}</b> ${esc(i.descricao || '')}`;
         const E = n => `${n} — ${this.nomeEtapa(n)}`;
         switch (e.tipo) {
+            case 'SEM_MATERIAL': return { texto: 'Obra marcada como <b>sem material</b>.' };
+            case 'COM_MATERIAL': return { texto: 'Indicador de obra sem material retirado.' };
             case 'CRIACAO': return { texto: `Obra <b>${esc(d.obra)}</b> programada para ${SitaHelpers.dataBR(d.data)}.` };
             case 'ATUALIZACAO': return { texto: 'Foram alterados:', itens: this.mud(d.mudancas) };
             case 'AVANCO_ETAPA': return { texto: `Etapa <b>${E(d.de)}</b> → <b>${E(d.para)}</b>.` };
